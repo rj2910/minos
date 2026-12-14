@@ -1,0 +1,63 @@
+# /// script
+# requires-python = ">=3.10"
+# dependencies = ["jsonschema>=4.21"]
+# ///
+"""Validate every robot spec in spec/examples/ and actuators/catalog.json against the schemas.
+
+    uv run spec/validate.py
+
+Also checks cross-references: joint parents/children are real part labels, labels are unique,
+and every actuator id used by a spec exists in the catalog.
+"""
+import json
+import sys
+from pathlib import Path
+
+from jsonschema import Draft202012Validator
+
+ROOT = Path(__file__).resolve().parent.parent
+errors: list[str] = []
+
+
+def load(p: Path):
+    return json.loads(p.read_text())
+
+
+def check(schema_path: Path, doc_path: Path):
+    v = Draft202012Validator(load(schema_path))
+    for e in sorted(v.iter_errors(load(doc_path)), key=str):
+        loc = "/".join(str(x) for x in e.absolute_path) or "(root)"
+        errors.append(f"{doc_path.relative_to(ROOT)}: {loc}: {e.message}")
+
+
+catalog_path = ROOT / "actuators" / "catalog.json"
+check(ROOT / "spec" / "actuator.schema.json", catalog_path)
+catalog_ids = {a["id"] for a in load(catalog_path).get("actuators", [])}
+
+for spec_path in sorted((ROOT / "spec" / "examples").glob("*.robot.json")):
+    check(ROOT / "spec" / "robot-spec.schema.json", spec_path)
+    spec = load(spec_path)
+    rel = spec_path.relative_to(ROOT)
+    labels = [p["label"] for p in spec.get("parts", [])]
+    if len(labels) != len(set(labels)):
+        dupes = sorted({l for l in labels if labels.count(l) > 1})
+        errors.append(f"{rel}: duplicate part labels {dupes}")
+    names = [j["name"] for j in spec.get("joints", [])]
+    if len(names) != len(set(names)):
+        errors.append(f"{rel}: duplicate joint names")
+    for j in spec.get("joints", []):
+        for end in ("parent", "child"):
+            if j.get(end) not in labels:
+                errors.append(f"{rel}: joint {j['name']} {end} '{j.get(end)}' is not a part label")
+        if "actuator" in j and j["actuator"] not in catalog_ids:
+            errors.append(f"{rel}: joint {j['name']} uses unknown actuator '{j['actuator']}'")
+    for p in spec.get("parts", []):
+        if "actuator" in p and p["actuator"] not in catalog_ids:
+            errors.append(f"{rel}: part {p['label']} uses unknown actuator '{p['actuator']}'")
+    print(f"checked {rel}: {len(labels)} parts, {len(names)} joints")
+
+print(f"checked {catalog_path.relative_to(ROOT)}: {len(catalog_ids)} actuators")
+if errors:
+    print("\n".join(errors))
+    sys.exit(1)
+print("OK")

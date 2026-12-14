@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mkchoithani/Daedalus/spec/actuator.schema.json",
+  "title": "Daedalus actuator catalog",
+  "type": "object",
+  "required": ["catalog_version", "actuators"],
+  "additionalProperties": false,
+  "properties": {
+    "catalog_version": { "const": "0.1" },
+    "actuators": { "type": "array", "items": { "$ref": "#/$defs/actuator" } }
+  },
+  "$defs": {
+    "sourced_number": {
+      "type": "object",
+      "required": ["value", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "value": { "type": "number" },
+        "source": { "type": "string", "description": "URL or document the number came from" },
+        "date": { "type": "string", "format": "date" },
+        "verified": { "type": "boolean", "default": false }
+      }
+    },
+    "actuator": {
+      "type": "object",
+      "required": ["id", "vendor", "model", "kind", "peak_torque_nm", "mass_kg", "size_mm", "verified"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "vendor": { "type": "string" },
+        "model": { "type": "string" },
+        "kind": { "enum": ["hobby_servo", "serial_bus_servo", "planetary", "harmonic", "cycloidal", "quasi_direct_drive"] },
+        "gear_ratio": { "type": "number", "minimum": 1 },
+        "peak_torque_nm": { "type": "number", "minimum": 0 },
+        "rated_torque_nm": { "type": "number", "minimum": 0 },
+        "rated_speed_rpm": { "type": "number", "minimum": 0 },
+        "mass_kg": { "type": "number", "minimum": 0 },
+        "size_mm": {
+          "type": "object",
+          "required": ["diameter", "length"],
+          "additionalProperties": false,
+          "properties": { "diameter": { "type": "number" }, "length": { "type": "number" } }
+        },
+        "voltage_v": { "type": "number" },
+        "comms": { "type": "array", "items": { "enum": ["pwm", "ttl_bus", "rs485", "can", "canfd", "ethercat"] } },
+        "encoders": { "enum": ["single", "dual"] },
+        "mount": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "output_bolt_circle_mm": { "type": "number" },
+            "output_bolts": { "type": "integer" },
+            "bolt_size": { "type": "string" }
+          }
+        },
+        "price_usd": { "$ref": "#/$defs/sourced_number" },
+        "cad": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "step_path": { "type": "string", "description": "Local path under actuators/step/ (git-ignored unless licence allows)" },
+            "source_url": { "type": "string" },
+            "license_note": { "type": "string" }
+          }
+        },
+        "sources": { "type": "array", "items": { "type": "string" }, "description": "Where the specs came from" },
+        "verified": { "type": "boolean", "description": "True only once specs are checked against the vendor datasheet" },
+        "notes": { "type": "string" }
+      }
+    }
+  }
+}
