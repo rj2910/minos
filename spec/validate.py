@@ -51,7 +51,16 @@ for spec_path in sorted((ROOT / "spec" / "examples").glob("*.robot.json")):
                 errors.append(f"{rel}: joint {j['name']} {end} '{j.get(end)}' is not a part label")
         if "actuator" in j and j["actuator"] not in catalog_ids:
             errors.append(f"{rel}: joint {j['name']} uses unknown actuator '{j['actuator']}'")
+    for j in spec.get("joints", []):
+        if j.get("type") == "prismatic" and "limits_deg" in j:
+            errors.append(f"{rel}: prismatic joint {j['name']} must use limits_mm, not limits_deg")
+        if j.get("type") == "revolute" and "limits_mm" in j:
+            errors.append(f"{rel}: revolute joint {j['name']} must use limits_deg, not limits_mm")
     for p in spec.get("parts", []):
+        if "drives" in p and p["drives"] not in names:
+            errors.append(f"{rel}: part {p['label']} drives unknown joint '{p['drives']}'")
+        if p.get("layer") == "actuators" and "drives" not in p:
+            errors.append(f"{rel}: actuator part {p['label']} has no 'drives' joint")
         if "actuator" in p and p["actuator"] not in catalog_ids:
             errors.append(f"{rel}: part {p['label']} uses unknown actuator '{p['actuator']}'")
     print(f"checked {rel}: {len(labels)} parts, {len(names)} joints")

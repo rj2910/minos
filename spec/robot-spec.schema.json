@@ -2,91 +2,301 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/mkchoithani/Daedalus/spec/robot-spec.schema.json",
   "title": "Daedalus robot spec",
-  "description": "One robot: what it must do, its parts, its joints and its assets. Units: mm, deg, kg, N·m, s. CAD frame is +Z up.",
+  "description": "One robot: what it must do, its parts, its joints and its assets. Units: mm, deg, kg, N·m, s. CAD frame is +Z up. All joint origins and axes are in the robot's root frame, in the pose the CAD module builds.",
   "type": "object",
-  "required": ["spec_version", "id", "name", "morphology", "requirements", "parts", "joints", "assets"],
+  "required": [
+    "spec_version",
+    "id",
+    "name",
+    "morphology",
+    "requirements",
+    "parts",
+    "joints",
+    "assets"
+  ],
   "additionalProperties": false,
   "properties": {
-    "spec_version": { "const": "0.1" },
-    "id": { "type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "Used for file names, e.g. portal/public/models/<id>.glb" },
-    "name": { "type": "string" },
-    "morphology": { "enum": ["arm", "bimanual", "biped", "humanoid"] },
-    "description": { "type": "string" },
+    "spec_version": {
+      "const": "0.2"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_-]*$",
+      "description": "Used for file names, e.g. portal/public/models/<id>.glb"
+    },
+    "name": {
+      "type": "string"
+    },
+    "morphology": {
+      "enum": [
+        "arm",
+        "bimanual",
+        "biped",
+        "humanoid"
+      ]
+    },
+    "description": {
+      "type": "string"
+    },
     "requirements": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
-        "task": { "type": "string" },
-        "payload_kg": { "type": "number", "minimum": 0 },
-        "reach_mm": { "type": "number", "minimum": 0 },
-        "height_mm": { "type": "number", "minimum": 0, "description": "Standing height, for legged robots" },
-        "mass_budget_kg": { "type": "number", "minimum": 0 },
-        "precision_mm": { "type": "number", "minimum": 0 },
-        "budget_usd": { "type": "number", "minimum": 0 },
-        "torque_margin_target": { "type": "number", "minimum": 1, "default": 1.5 }
+        "task": {
+          "type": "string"
+        },
+        "payload_kg": {
+          "type": "number",
+          "minimum": 0
+        },
+        "reach_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "height_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Highest point of the robot standing in its built pose (for a legs-only robot, the pelvis top)"
+        },
+        "mass_budget_kg": {
+          "type": "number",
+          "minimum": 0
+        },
+        "precision_mm": {
+          "type": "number",
+          "minimum": 0
+        },
+        "budget_usd": {
+          "type": "number",
+          "minimum": 0
+        },
+        "torque_margin_target": {
+          "type": "number",
+          "minimum": 1,
+          "default": 1.5
+        }
       }
     },
     "parts": {
       "type": "array",
       "minItems": 1,
-      "items": { "$ref": "#/$defs/part" }
+      "items": {
+        "$ref": "#/$defs/part"
+      }
     },
     "joints": {
       "type": "array",
-      "items": { "$ref": "#/$defs/joint" }
+      "items": {
+        "$ref": "#/$defs/joint"
+      }
     },
     "assets": {
       "type": "object",
-      "required": ["cad_module"],
+      "required": [
+        "cad_module"
+      ],
       "additionalProperties": false,
       "properties": {
-        "cad_module": { "type": "string", "description": "Path to the build123d script, e.g. cad/templates/biped.py" },
-        "glb": { "type": "string", "description": "Path to the exported GLB, e.g. portal/public/models/biped.glb" },
-        "urdf": { "type": "string" },
-        "mjcf": { "type": "string" }
+        "cad_module": {
+          "type": "string",
+          "description": "Path to the build123d script, e.g. cad/templates/biped.py"
+        },
+        "glb": {
+          "type": "string",
+          "description": "Path to the exported GLB, e.g. portal/public/models/biped.glb"
+        },
+        "urdf": {
+          "type": "string"
+        },
+        "mjcf": {
+          "type": "string"
+        }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 160,
+      "description": "One plain-language sentence for people (shown in the portal). Technical notes go in `description`."
+    },
+    "estimates": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "total_mass_kg": {
+          "type": "number",
+          "minimum": 0
+        },
+        "actuator_mass_kg": {
+          "type": "number",
+          "minimum": 0
+        },
+        "notes": {
+          "type": "string"
+        }
       }
     }
   },
   "$defs": {
-    "label": { "type": "string", "pattern": "^[a-z][a-z0-9_]*$" },
-    "vec3": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+    "label": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_]*$"
+    },
+    "vec3": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
     "part": {
       "type": "object",
-      "required": ["label", "layer"],
+      "required": [
+        "label",
+        "layer"
+      ],
       "additionalProperties": false,
       "properties": {
-        "label": { "$ref": "#/$defs/label", "description": "build123d label = GLB node name" },
-        "name": { "type": "string", "description": "Human-readable name for the portal" },
-        "layer": { "enum": ["structure", "links", "actuators", "gripper", "electronics", "sensors", "fasteners"] },
-        "side": { "enum": ["left", "right", "center"] },
-        "actuator": { "type": "string", "description": "Catalog id, for parts that are actuator bodies" },
-        "cad_fidelity": { "enum": ["vendor_step", "modelled", "proxy"], "default": "modelled" },
+        "label": {
+          "$ref": "#/$defs/label",
+          "description": "build123d label = GLB node name"
+        },
+        "name": {
+          "type": "string",
+          "description": "Human-readable name for the portal"
+        },
+        "layer": {
+          "enum": [
+            "structure",
+            "links",
+            "actuators",
+            "gripper",
+            "electronics",
+            "sensors",
+            "fasteners"
+          ]
+        },
+        "side": {
+          "enum": [
+            "left",
+            "right",
+            "center"
+          ]
+        },
+        "actuator": {
+          "type": "string",
+          "description": "Catalog id, for parts that are actuator bodies"
+        },
+        "cad_fidelity": {
+          "enum": [
+            "vendor_step",
+            "modelled",
+            "proxy"
+          ],
+          "default": "modelled"
+        },
         "printed": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "material": { "type": "string" },
-            "grams": { "type": "number", "minimum": 0 },
-            "hours": { "type": "number", "minimum": 0 }
+            "material": {
+              "type": "string"
+            },
+            "grams": {
+              "type": "number",
+              "minimum": 0
+            },
+            "hours": {
+              "type": "number",
+              "minimum": 0
+            }
           }
         },
-        "explode_dir": { "$ref": "#/$defs/vec3", "description": "Optional unit vector for the exploded view; the portal derives one if absent" }
+        "explode_dir": {
+          "$ref": "#/$defs/vec3",
+          "description": "Optional unit vector for the exploded view; the portal derives one if absent"
+        },
+        "drives": {
+          "$ref": "#/$defs/label",
+          "description": "For actuator parts: the name of the joint this actuator drives"
+        },
+        "mass_kg": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Part mass when known (actuator masses come from the catalog)"
+        },
+        "explode_mm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Optional exploded-view travel at full explode; the portal derives one if absent"
+        }
       }
     },
     "joint": {
       "type": "object",
-      "required": ["name", "type", "parent", "child", "axis", "origin_mm"],
+      "required": [
+        "name",
+        "type",
+        "parent",
+        "child",
+        "axis",
+        "origin_mm"
+      ],
       "additionalProperties": false,
       "properties": {
-        "name": { "$ref": "#/$defs/label" },
-        "type": { "enum": ["revolute", "prismatic", "fixed"] },
-        "parent": { "$ref": "#/$defs/label", "description": "Part label" },
-        "child": { "$ref": "#/$defs/label", "description": "Part label" },
-        "axis": { "$ref": "#/$defs/vec3" },
-        "origin_mm": { "$ref": "#/$defs/vec3" },
-        "limits_deg": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "Degrees for revolute joints; millimetres for prismatic joints" },
-        "actuator": { "type": "string", "description": "Catalog id from actuators/catalog.json" },
-        "required_torque_nm": { "type": "number", "minimum": 0, "description": "Filled in by the sizing engine" }
+        "name": {
+          "$ref": "#/$defs/label"
+        },
+        "type": {
+          "enum": [
+            "revolute",
+            "prismatic",
+            "fixed"
+          ]
+        },
+        "parent": {
+          "$ref": "#/$defs/label",
+          "description": "Part label"
+        },
+        "child": {
+          "$ref": "#/$defs/label",
+          "description": "Part label"
+        },
+        "axis": {
+          "$ref": "#/$defs/vec3",
+          "description": "Unit axis in the robot root frame, in the built pose"
+        },
+        "origin_mm": {
+          "$ref": "#/$defs/vec3",
+          "description": "Joint origin in the robot root frame, in the built pose"
+        },
+        "limits_deg": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Revolute joints only: [min, max] in degrees, relative to the built pose"
+        },
+        "actuator": {
+          "type": "string",
+          "description": "Catalog id from actuators/catalog.json"
+        },
+        "required_torque_nm": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Filled in by the sizing engine"
+        },
+        "limits_mm": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Prismatic joints only: [min, max] travel in millimetres"
+        }
       }
     }
   }
