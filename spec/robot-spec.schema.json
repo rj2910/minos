@@ -32,8 +32,10 @@
         "arm",
         "bimanual",
         "biped",
+        "biped_arms",
         "humanoid"
-      ]
+      ],
+      "description": "arm, bimanual (two arms on a bench torso), biped (legs only), biped_arms (legs with two arms mounted on the pelvis, no torso or head), humanoid"
     },
     "description": {
       "type": "string"
