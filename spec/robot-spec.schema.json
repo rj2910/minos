@@ -472,7 +472,7 @@
         },
         "mimic": {
           "type": "object",
-          "description": "Coupled joint: position = ratio * leader + offset (e.g. finger joints driven by one tendon)",
+          "description": "Coupled joint: position = ratio * leader + offset, in the spec's own units (degrees for revolute, millimetres for prismatic; ratio converts leader units to follower units). E.g. tendon-driven finger joints.",
           "required": [
             "joint",
             "ratio"
