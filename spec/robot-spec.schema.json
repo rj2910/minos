@@ -33,9 +33,10 @@
         "bimanual",
         "biped",
         "biped_arms",
-        "humanoid"
+        "humanoid",
+        "head"
       ],
-      "description": "arm, bimanual (two arms on a bench torso), biped (legs only), biped_arms (legs with two arms mounted on the pelvis, no torso or head), humanoid"
+      "description": "arm, bimanual (two arms on a bench torso), biped (legs only), biped_arms (legs with two arms on the pelvis), humanoid, head (a stand-alone head module that mounts on a humanoid neck)"
     },
     "description": {
       "type": "string"
@@ -136,6 +137,162 @@
           "type": "string"
         }
       }
+    },
+    "provenance": {
+      "type": "object",
+      "description": "Where an imported design came from. Absent for designs created in Daedalus.",
+      "required": [
+        "source_url",
+        "license"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "source_url": {
+          "type": "string"
+        },
+        "commit": {
+          "type": "string",
+          "description": "Pinned commit, tag or archive version"
+        },
+        "license": {
+          "type": "string",
+          "description": "SPDX id as found, e.g. BSD-3-Clause, GPL-3.0-only"
+        },
+        "license_compat": {
+          "enum": [
+            "compatible",
+            "copyleft_local_only",
+            "unknown",
+            "incompatible"
+          ],
+          "description": "Whether files may be committed to this MIT repo"
+        },
+        "attribution": {
+          "type": "string"
+        },
+        "imported_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "path"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "path": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "step",
+                  "mesh",
+                  "urdf",
+                  "mjcf",
+                  "bom",
+                  "kicad",
+                  "doc",
+                  "other"
+                ]
+              },
+              "sha256": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "corrections": {
+          "type": "string",
+          "description": "Path to the corrections file applied to produce this spec"
+        }
+      }
+    },
+    "expressions": {
+      "type": "object",
+      "description": "Facial expression model (FACS). Action units map to joints; emotions are weighted sets of action units.",
+      "additionalProperties": false,
+      "properties": {
+        "action_units": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "au",
+              "name",
+              "drives"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "au": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "drives": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "joint",
+                    "at_full"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "joint": {
+                      "$ref": "#/$defs/label"
+                    },
+                    "at_full": {
+                      "type": "number",
+                      "description": "Joint position at AU intensity 1 (deg or mm)"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "emotions": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "description": "AU number (as string) -> intensity 0..1",
+            "additionalProperties": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            }
+          }
+        },
+        "screen": {
+          "type": "object",
+          "description": "For screen faces: the part showing the face",
+          "additionalProperties": false,
+          "properties": {
+            "part": {
+              "$ref": "#/$defs/label"
+            },
+            "width_mm": {
+              "type": "number"
+            },
+            "height_mm": {
+              "type": "number"
+            },
+            "resolution_px": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
@@ -175,7 +332,8 @@
             "gripper",
             "electronics",
             "sensors",
-            "fasteners"
+            "fasteners",
+            "skin"
           ]
         },
         "side": {
@@ -231,6 +389,19 @@
           "type": "number",
           "minimum": 0,
           "description": "Optional exploded-view travel at full explode; the portal derives one if absent"
+        },
+        "source": {
+          "type": "object",
+          "description": "For imported parts: where the part came from",
+          "additionalProperties": false,
+          "properties": {
+            "file": {
+              "type": "string"
+            },
+            "original_label": {
+              "type": "string"
+            }
+          }
         }
       }
     },
@@ -298,6 +469,27 @@
           "minItems": 2,
           "maxItems": 2,
           "description": "Prismatic joints only: [min, max] travel in millimetres"
+        },
+        "mimic": {
+          "type": "object",
+          "description": "Coupled joint: position = ratio * leader + offset (e.g. finger joints driven by one tendon)",
+          "required": [
+            "joint",
+            "ratio"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "joint": {
+              "$ref": "#/$defs/label"
+            },
+            "ratio": {
+              "type": "number"
+            },
+            "offset": {
+              "type": "number",
+              "default": 0
+            }
+          }
         }
       }
     }

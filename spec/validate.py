@@ -56,6 +56,22 @@ for spec_path in sorted((ROOT / "spec" / "examples").glob("*.robot.json")):
             errors.append(f"{rel}: prismatic joint {j['name']} must use limits_mm, not limits_deg")
         if j.get("type") == "revolute" and "limits_mm" in j:
             errors.append(f"{rel}: revolute joint {j['name']} must use limits_deg, not limits_mm")
+    for j in spec.get("joints", []):
+        if "mimic" in j and j["mimic"]["joint"] not in names:
+            errors.append(f"{rel}: joint {j['name']} mimics unknown joint '{j['mimic']['joint']}'")
+    ex = spec.get("expressions", {})
+    for au in ex.get("action_units", []):
+        for d in au.get("drives", []):
+            if d["joint"] not in names:
+                errors.append(f"{rel}: AU {au['au']} drives unknown joint '{d['joint']}'")
+    au_ids = {str(au["au"]) for au in ex.get("action_units", [])}
+    for emo, mix in ex.get("emotions", {}).items():
+        for k in mix:
+            if au_ids and k not in au_ids:
+                errors.append(f"{rel}: emotion '{emo}' uses AU {k}, which has no action_units entry")
+    scr = ex.get("screen", {}).get("part")
+    if scr and scr not in labels:
+        errors.append(f"{rel}: expressions.screen.part '{scr}' is not a part label")
     for p in spec.get("parts", []):
         if "drives" in p and p["drives"] not in names:
             errors.append(f"{rel}: part {p['label']} drives unknown joint '{p['drives']}'")
@@ -66,6 +82,10 @@ for spec_path in sorted((ROOT / "spec" / "examples").glob("*.robot.json")):
     print(f"checked {rel}: {len(labels)} parts, {len(names)} joints")
 
 print(f"checked {catalog_path.relative_to(ROOT)}: {len(catalog_ids)} actuators")
+corr_schema = ROOT / "spec" / "corrections.schema.json"
+for cp in sorted(list((ROOT / "imports").glob("*/corrections.json")) + list((ROOT / "spec" / "examples").glob("*.corrections.json"))):
+    check(corr_schema, cp)
+    print(f"checked {cp.relative_to(ROOT)}")
 if errors:
     print("\n".join(errors))
     sys.exit(1)

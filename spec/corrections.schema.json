@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mkchoithani/Daedalus/spec/corrections.schema.json",
+  "title": "Daedalus corrections for an imported design",
+  "description": "Every change Daedalus proposes to an imported design, kept separate from the original. The corrected spec = the imported spec + accepted corrections.",
+  "type": "object",
+  "required": ["corrections_version", "source_spec", "corrections"],
+  "additionalProperties": false,
+  "properties": {
+    "corrections_version": { "const": "0.1" },
+    "source_spec": { "type": "string", "description": "Path to the spec as imported, before corrections" },
+    "corrected_spec": { "type": "string", "description": "Path to the spec with accepted corrections applied" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "corrections": { "type": "array", "items": { "$ref": "#/$defs/correction" } }
+  },
+  "$defs": {
+    "correction": {
+      "type": "object",
+      "required": ["id", "severity", "category", "target", "reason", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
+        "severity": { "enum": ["error", "warning", "info"] },
+        "category": { "enum": ["geometry", "kinematics", "mass", "actuator", "collision", "bom", "printability", "simulation", "licence", "naming", "other"] },
+        "target": {
+          "type": "object",
+          "required": ["kind", "ref"],
+          "additionalProperties": false,
+          "properties": {
+            "kind": { "enum": ["part", "joint", "actuator", "bom_item", "spec"] },
+            "ref": { "type": "string", "description": "Part label, joint name, catalog id, BOM line or JSON pointer" }
+          }
+        },
+        "field": { "type": "string", "description": "JSON pointer into the spec that changes, e.g. /joints/3/actuator" },
+        "before": { "description": "Value in the imported design" },
+        "after": { "description": "Proposed value (omit for findings with no automatic fix)" },
+        "reason": { "type": "string", "description": "Plain-language explanation shown to the user" },
+        "evidence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "check": { "type": "string", "description": "Which check found it, e.g. sizing, interference, validate, sim_stand, bom_vs_cad" },
+            "value": { "type": "number" },
+            "limit": { "type": "number" },
+            "unit": { "type": "string" },
+            "details": { "type": "string" }
+          }
+        },
+        "status": { "enum": ["proposed", "accepted", "rejected"] },
+        "decided_by": { "type": "string" },
+        "decided_at": { "type": "string", "format": "date-time" },
+        "note": { "type": "string" }
+      }
+    }
+  }
+}
