@@ -293,6 +293,115 @@
           }
         }
       }
+    },
+    "transmissions": {
+      "type": "array",
+      "description": "Joints driven together through a linkage instead of one actuator each (Wave 4). rsu_ankle: an RSU parallel ankle (engine/ankle/rsu.py, after arXiv:2509.16469): the foot's universal joint is the spec's roll and pitch joints, which carry no actuator; two motors drive it through crank-rod legs. Torques map as tau_motor = J^-T tau_joint.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "type",
+          "joints",
+          "origin_mm",
+          "legs"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "rsu_ankle"
+            ]
+          },
+          "joints": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "roll",
+              "pitch"
+            ],
+            "properties": {
+              "roll": {
+                "type": "string"
+              },
+              "pitch": {
+                "type": "string"
+              }
+            }
+          },
+          "origin_mm": {
+            "$ref": "#/$defs/vec3"
+          },
+          "frame": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "legs": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "a_mm",
+                "b_mm",
+                "psi_deg",
+                "crank_mm",
+                "rod_mm",
+                "actuator"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "a_mm": {
+                  "$ref": "#/$defs/vec3",
+                  "description": "crank pivot on the motor axis, shank frame, relative to origin_mm"
+                },
+                "b_mm": {
+                  "$ref": "#/$defs/vec3",
+                  "description": "rod end on the foot, foot frame, relative to origin_mm"
+                },
+                "psi_deg": {
+                  "type": "number",
+                  "description": "motor axis = Rz(psi) x_hat"
+                },
+                "crank_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "rod_mm": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "branch": {
+                  "enum": [
+                    -1,
+                    1
+                  ]
+                },
+                "actuator": {
+                  "type": "string",
+                  "description": "catalog id"
+                },
+                "actuator_part": {
+                  "type": "string"
+                },
+                "motor_joint": {
+                  "type": "string",
+                  "description": "the crank's joint in the parts tree (recorded fixed)"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "$defs": {
