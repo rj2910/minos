@@ -121,7 +121,10 @@ def test_motor_limits_cite_sources():
     m = json.loads((ROOT / "spec" / "motor_limits.json").read_text())["interfaces"]["myactuator_mit"]
     assert m["ranges"]["kp"]["max"] == 500 and m["ranges"]["kd"]["max"] == 5 and m["ranges"]["t_ff"]["max"] == 24
     assert m["ranges"]["p_des"]["max"] == 12.5 and m["ranges"]["v_des"]["max"] == 45
-    assert len(m["sources"]) == 3 and "V4.4" in m["not_yet_read"]
+    assert len(m["sources"]) == 4 and any("V4.4" in s for s in m["sources"])
+    assert any("kp" in q and "kd" in q for q in m["open_questions"]) and any("Max Torque" in q for q in m["open_questions"])
+    models = json.loads((ROOT / "spec" / "motor_limits.json").read_text())["models"]
+    assert models["myactuator-x10-200"]["peak_torque_nm"] == 170 and models["myactuator-rh-25"]["peak_torque_nm"] == 157
 
 
 def test_there_are_examples():

@@ -1,6 +1,6 @@
 {
   "name": "@rj2910/minos",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Typed contracts for the Daedalus robots: robot spec, actuator catalog, corrections, sim-to-real policy contract",
   "license": "MIT",
   "private": true,

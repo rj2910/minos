@@ -71,8 +71,12 @@ numbers, unique names, ONNX sha256 and graph shape) and adds:
 - **the gains rule (0.2.0)**: every joint driven in MyActuator MIT mode must have kp ≤ 500, kd ≤ 5, a feed-forward
   limit ≤ 24 N·m (`feedforward_limit`, absent means 0), `default_position` and `position_limit` within ±12.5 rad and
   `velocity_limit` ≤ 45 rad/s. The ranges are in `spec/motor_limits.json`, read from MyActuator's Servo Motor Control
-  Protocol V4.3 §5.1 p.88 and V3.9 §5.1 p.86 and the X-series Instruction Manual V1.1 Table 3-3; one set for every
-  motor. **Protocol V4.4 and the per-model parameter files have not been read yet and could change them.** A joint
+  Protocol V3.9 §5.1 p.86, V4.3 §5.1 p.88 and V4.4 §4.1 pp.153–154 and the X-series Instruction Manual V1.1
+  Table 3-3, written up in [rj2910/kokalos `docs/myactuator_mit_limits.md`](https://github.com/rj2910/kokalos/blob/66474e5/docs/myactuator_mit_limits.md);
+  no protocol has per-model ranges. **V4.4 contradicts itself** (kp 0–1000 in English, 0–500 in Chinese and its
+  example; kd 0–5 in the text, 0–50 in its example) and makes the t_ff cap each motor's own Max Torque setting
+  instead of ±24 N·m. The rule keeps the V3.9/V4.3 ranges until a bench test settles them; the open questions and
+  each model's rated, peak and stall torque are in `motor_limits.json`. A joint
   counts as MIT if its `motor_interface` says so, else if its actuator in `--spec` + `--catalog` is a MyActuator, else
   by default (strict). kp and kd are checked as written at the joint; with an external reduction the motor sees less,
   so the rule errs on the strict side there. Only the t_ff field is capped by the protocol: large torques have to come

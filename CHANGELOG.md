@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.1 (2026-12-22)
+
+Data and documentation only; the enforced ranges are unchanged and no rule is stricter.
+- `spec/motor_limits.json` cites MyActuator protocol V4.4 (§4.1 pp.153–154, §4.4, §2.19.1) and kokalos's write-up
+  (`docs/myactuator_mit_limits.md` at 66474e5), and records V4.4's open questions: kp 0–1000 vs 0–500, kd 0–5 vs
+  0–50, and a t_ff cap that is each motor's Max Torque setting on V4.4 firmware. The rule keeps kp ≤ 500, kd ≤ 5
+  and t_ff ±24 N·m until a bench test settles them.
+- Per-model rated, peak and stall torques from MyActuator's parameter sheets (X10-200 peak 170, stall 200; RH-25
+  peak 157; X8-120 120; X6-60 60; X4-36-L 30, catalog only). For information; Daedalus's catalog is unchanged.
+- Per-model MIT ranges can be set in `motor_limits.json` (`models.<id>.ranges`); none are set.
+
 ## 0.2.0 (2026-12-22)
 
 - Gains rule: `spec/sim2real.py` rejects a contract if a joint driven in MyActuator MIT mode has kp > 500, kd > 5,

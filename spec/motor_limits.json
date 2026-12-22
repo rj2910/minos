@@ -1,32 +1,37 @@
 {
   "format": "minos.motor_limits",
   "version": 1,
+  "write_up": "rj2910/kokalos docs/myactuator_mit_limits.md at 66474e5: every figure below, with page numbers, file names and sha256 of the documents read",
   "interfaces": {
     "myactuator_mit": {
-      "description": "MyActuator motion-control (MIT) mode: the motor runs IqRef = [kp (p_des - p) + kd (v_des - v) + t_ff] * Kt inside the motor. Only the t_ff field is capped (+-24 N·m); the PD term and the total are limited by the motor's current limit, which the documents do not state, so large torques must come from the in-motor PD, not from feed-forward. Both protocol versions print one set of ranges for every motor; there are no per-model ranges.",
+      "description": "MyActuator motion-control (MIT) mode: the motor runs IqRef = [kp (p_des - p) + kd (v_des - v) + t_ff] / KT_OUT inside the motor (V4.4 form; t_ff is output-shaft torque). The PD term and the total are limited by the motor's current limit, which the documents do not state, so large torques must come from the in-motor PD, not from feed-forward. No protocol version has per-model ranges. The enforced ranges are the V3.9/V4.3 ones; see open_questions for where V4.4 differs.",
       "applies_to_vendor": "MyActuator",
       "ranges": {
-        "p_des": {"min": -12.5, "max": 12.5, "unit": "rad"},
-        "v_des": {"min": -45.0, "max": 45.0, "unit": "rad/s"},
-        "kp": {"min": 0.0, "max": 500.0, "unit": "N·m/rad (as it acts)"},
-        "kd": {"min": 0.0, "max": 5.0, "unit": "N·m·s/rad (as it acts)"},
-        "t_ff": {"min": -24.0, "max": 24.0, "unit": "N·m", "note": "fixed 12-bit encoding"}
+        "p_des": {"min": -12.5, "max": 12.5, "unit": "rad", "note": "V3.9 and V4.3; V4.4's text says +-12.566 but its section 4.4 example still uses +-12.5"},
+        "v_des": {"min": -45.0, "max": 45.0, "unit": "rad/s", "note": "the same in V3.9, V4.3 and V4.4"},
+        "kp": {"min": 0.0, "max": 500.0, "unit": "N·m/rad (as it acts)", "note": "V3.9 and V4.3; V4.4's English text says 0-1000, its Chinese text and example say 0-500. Kept at 500 until a bench test settles it"},
+        "kd": {"min": 0.0, "max": 5.0, "unit": "N·m·s/rad (as it acts)", "note": "V3.9, V4.3 and V4.4's text; V4.4's section 4.4 example says 0-50. Kept at 5 until a bench test settles it"},
+        "t_ff": {"min": -24.0, "max": 24.0, "unit": "N·m", "note": "12-bit field. The V3.9/V4.3 firmware cap; on V4.4 firmware the range is +- the motor's own Max Torque setting instead (see open_questions)"}
       },
       "sources": [
-        "MyActuator Servo Motor Control Protocol V4.3 (2025.05), section 5.1, p.88",
         "MyActuator Servo Motor Control Protocol V3.9, section 5.1, p.86",
-        "MyActuator X-series Instruction Manual V1.1, Table 3-3, pp.14-15"
+        "MyActuator Servo Motor Control Protocol V4.3 (2025.05), section 5.1, p.88",
+        "MyActuator Servo Motor Control Protocol V4.4 (2025.09), section 4.1, pp.153-154; section 4.4, pp.156-158; section 2.19.1, pp.66-67",
+        "MyActuator X-series Instruction Manual V1.1 (2025.05), Table 3-3, pp.14-15"
       ],
-      "not_yet_read": "Protocol V4.4 and the per-model parameter files have not been read yet and could change these figures.",
+      "open_questions": [
+        "V4.4 contradicts itself on kp (0-1000 in English, 0-500 in Chinese and in its example) and on kd (0-5 in the text, 0-50 in its example). The rule keeps kp <= 500 and kd <= 5 until a bench test settles both.",
+        "The t_ff cap depends on firmware: +-24 N·m on V3.9/V4.3, +- the motor's Max Torque (a host-software setting, with no CAN read found) on V4.4. A t_ff encoded on the wrong scale arrives scaled: with Max Torque 120 N·m, a 10 N·m command encoded for +-24 arrives as 50 N·m. Read each motor's firmware version and Max Torque before trusting t_ff. The rule assumes the +-24 N·m cap."
+      ],
       "read_by": "kokalos split session, 2026-12-22"
     }
   },
   "models": {
-    "myactuator-x10-200": {"kt_nm_per_a_rms": 5.1, "peak_torque_nm": 200},
-    "myactuator-rh-25": {"kt_nm_per_a_rms": 10.1, "peak_torque_nm": 142},
-    "myactuator-x8-120": {"kt_nm_per_a_rms": 2.4, "peak_torque_nm": 120},
-    "myactuator-x6-60": {"kt_nm_per_a_rms": 2.1, "peak_torque_nm": 60},
-    "myactuator-x4-36-l": {"kt_nm_per_a_rms": 1.8, "peak_torque_nm": 34}
+    "myactuator-x10-200": {"rated_torque_nm": 60, "peak_torque_nm": 170, "stall_torque_nm": 200, "kt_nm_per_a_rms": 5.1, "source": "X10-200 parameter sheet p.1; catalog p.3", "note": "200 N·m in the model name is the stall torque"},
+    "myactuator-rh-25": {"rated_torque_nm": 108, "peak_torque_nm": 157, "kt_nm_per_a_rms": 10.1, "source": "RH-25 product manual p.1", "note": "Kt x peak current (10.1 x 14.1) gives 142, not 157"},
+    "myactuator-x8-120": {"rated_torque_nm": 43, "peak_torque_nm": 120, "kt_nm_per_a_rms": 2.4, "source": "X8-120 parameter sheet p.1; Instruction Manual V1.1 p.15"},
+    "myactuator-x6-60": {"rated_torque_nm": 20, "peak_torque_nm": 60, "kt_nm_per_a_rms": 2.1, "source": "X6-60 parameter sheet p.1; Instruction Manual V1.1 p.15"},
+    "myactuator-x4-36-l": {"rated_torque_nm": 10.5, "peak_torque_nm": 30, "kt_nm_per_a_rms": 1.8, "source": "MyActuator catalog p.3 only; no parameter sheet exists"}
   },
-  "models_note": "Keyed by Daedalus actuators/catalog.json id. kt_nm_per_a_rms (output side) and peak_torque_nm are for information. A model may also carry ranges (same fields as the interface's, any subset): spec/sim2real.py then uses them, field by field, for joints whose actuator --spec names as that model. None are set: the documents read so far give one set for every motor."
+  "models_note": "Keyed by Daedalus actuators/catalog.json id. Rated, peak and stall torques and Kt (output side) are for information; Daedalus's catalog has not been changed to match (that is the owner's decision). A model may also carry ranges (same fields as the interface's, any subset): spec/sim2real.py then uses them, field by field, for joints whose actuator --spec names as that model. None are set: no document gives per-model MIT ranges."
 }
