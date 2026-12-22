@@ -1,0 +1,61 @@
+name: check
+
+# minos's own checks, plus every robot spec, the actuator catalog and the corrections files in Daedalus,
+# validated with the schemas from this commit.
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      daedalus_ref:
+        description: Daedalus branch, tag or commit to validate
+        default: claude/streamlined-strength-pages-256158
+  schedule:
+    - cron: "17 6 * * 1"  # weekly, to catch Daedalus specs that drift from the pinned schemas
+
+env:
+  DAEDALUS_REPO: rj2910/Daedalus
+  DAEDALUS_REF: ${{ inputs.daedalus_ref || 'claude/streamlined-strength-pages-256158' }}
+
+permissions:
+  contents: read
+
+jobs:
+  schemas:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: ${{ env.DAEDALUS_REPO }}
+          ref: ${{ env.DAEDALUS_REF }}
+          path: daedalus
+          sparse-checkout: |
+            spec
+            actuators
+            imports
+      - uses: astral-sh/setup-uv@v6
+      - name: Daedalus specs, catalog and corrections against minos's schemas
+        run: uv run spec/validate.py --root daedalus
+      - name: sim2real example contracts
+        run: uv run spec/sim2real.py examples/sim2real/*.sim2real.yaml
+      - name: Tests
+        run: uv run --python 3.12 --with pytest --with 'jsonschema>=4.21' --with 'pyyaml>=6' pytest -q
+        env:
+          DAEDALUS: daedalus
+      - name: A pinned copy drops into Daedalus unchanged
+        run: |
+          cp spec/*.schema.json spec/validate.py spec/sim2real.py daedalus/spec/
+          cd daedalus && uv run spec/validate.py
+
+  types:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Generated TypeScript types are up to date and compile
+        run: npm run types:check

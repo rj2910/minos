@@ -4,19 +4,27 @@
 # ///
 """Validate every robot spec in spec/examples/ and actuators/catalog.json against the schemas.
 
-    uv run spec/validate.py
+    uv run spec/validate.py                      # inside a Daedalus checkout (spec/ beside actuators/)
+    uv run spec/validate.py --root ../Daedalus   # from minos: the schemas here, the documents in that checkout
 
 Also checks cross-references: joint parents/children are real part labels, labels are unique,
 and every actuator id used by a spec exists in the catalog.
 """
+import argparse
 import json
 import sys
 from pathlib import Path
 
 from jsonschema import Draft202012Validator
 
-ROOT = Path(__file__).resolve().parent.parent
+SCHEMAS = Path(__file__).resolve().parent  # the schemas always come from beside this script
+_ap = argparse.ArgumentParser(description="Validate Daedalus robot specs, the actuator catalog and corrections.")
+_ap.add_argument("--root", type=Path, default=SCHEMAS.parent,
+                 help="the Daedalus checkout holding spec/examples/, actuators/ and imports/ (default: this script's repo)")
+ROOT = _ap.parse_args().root.resolve()
 errors: list[str] = []
+if not (ROOT / "actuators" / "catalog.json").exists():
+    sys.exit(f"{ROOT} has no actuators/catalog.json: pass --root <a Daedalus checkout>")
 
 
 def load(p: Path):
@@ -31,11 +39,11 @@ def check(schema_path: Path, doc_path: Path):
 
 
 catalog_path = ROOT / "actuators" / "catalog.json"
-check(ROOT / "spec" / "actuator.schema.json", catalog_path)
+check(SCHEMAS / "actuator.schema.json", catalog_path)
 catalog_ids = {a["id"] for a in load(catalog_path).get("actuators", [])}
 
 for spec_path in sorted((ROOT / "spec" / "examples").glob("*.robot.json")):
-    check(ROOT / "spec" / "robot-spec.schema.json", spec_path)
+    check(SCHEMAS / "robot-spec.schema.json", spec_path)
     spec = load(spec_path)
     rel = spec_path.relative_to(ROOT)
     labels = [p["label"] for p in spec.get("parts", [])]
@@ -82,7 +90,7 @@ for spec_path in sorted((ROOT / "spec" / "examples").glob("*.robot.json")):
     print(f"checked {rel}: {len(labels)} parts, {len(names)} joints")
 
 print(f"checked {catalog_path.relative_to(ROOT)}: {len(catalog_ids)} actuators")
-corr_schema = ROOT / "spec" / "corrections.schema.json"
+corr_schema = SCHEMAS / "corrections.schema.json"
 for cp in sorted(list((ROOT / "imports").glob("*/corrections.json")) + list((ROOT / "spec" / "examples").glob("*.corrections.json"))):
     check(corr_schema, cp)
     print(f"checked {cp.relative_to(ROOT)}")

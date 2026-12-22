@@ -1,0 +1,94 @@
+# minos: typed contracts for the Daedalus robots
+
+> **Think of it as King Minos the lawgiver.** Every repo obeys the same written law, so the CAD, the simulator and the
+> robot never disagree about a joint.
+
+minos is layer 2 (contracts) of the Daedalus repo family; [ariadne](https://github.com/rj2910/ariadne) is the index.
+It holds the schemas every stage reads and writes, the checks that enforce them, and the TypeScript types the portal
+uses. It holds no robot. The robots (`spec/examples/*.robot.json`) and the actuator catalog stay in
+[Daedalus](https://github.com/rj2910/Daedalus), and minos's CI validates them.
+
+> [!NOTE]
+> **Iteration 1.** `humanoid_streamlined` is designed and checked in simulation only; nothing has been built. Don't use
+> these contracts to make safety decisions about a real robot without checking the source files.
+
+## What is in it
+
+| File | What it is | Version field |
+|---|---|---|
+| `spec/robot-spec.schema.json` | One robot: requirements, parts, joints, assets, expressions, provenance | `spec_version: "0.2"` |
+| `spec/actuator.schema.json` | The actuator catalog (`actuators/catalog.json` in Daedalus) | — |
+| `spec/corrections.schema.json` | Corrections to an imported design | — |
+| `spec/validate.py` | Validates Daedalus's robot specs, catalog and corrections, plus cross-references (joint parents are real parts, actuator ids exist, mimic and AU targets exist) | — |
+| `spec/sim2real.schema.json` | **New.** The sim-to-real policy contract shipped beside `policy.onnx` | `format: daedalus.policy_contract`, `version: 1` |
+| `spec/sim2real.py` | **New.** Checks a contract against the schema, itself, a robot spec and its ONNX file | — |
+| `types/*.d.ts` | **New.** TypeScript types generated from the schemas, for the portal | — |
+| `examples/sim2real/` | Two real exports, converted to YAML | — |
+
+The four Daedalus files keep their history: `git log -- spec/` shows the six commits that made them, from
+"Add Wave 0 contracts" (2026-12-13) to the parallel-ankle prototype (2026-12-16).
+
+The package version (`VERSION`, `package.json`) is minos's own, `0.1.0`. The format versions inside the documents
+(`spec_version`, contract `version`) change only when a document written for the old version would stop validating.
+
+## Checks
+
+```bash
+uv run spec/validate.py --root ../Daedalus                  # Daedalus's specs, catalog, corrections
+uv run spec/sim2real.py examples/sim2real/*.sim2real.yaml   # contract examples
+DAEDALUS=../Daedalus uv run --python 3.12 --with pytest --with jsonschema --with pyyaml pytest -q
+npm ci && npm run types:check                               # types/ up to date, and it compiles
+```
+
+CI (`.github/workflows/check.yml`) runs all of these against `rj2910/Daedalus` branch
+`claude/streamlined-strength-pages-256158` on every push, weekly, and on demand for any Daedalus ref. It also copies
+minos's `spec/` files over a Daedalus checkout and runs the validator there, to prove a pinned copy drops in.
+
+## The sim-to-real contract (`sim2real.yaml`)
+
+Everything a runtime needs to feed a trained policy and use its output. It is the same document Daedalus's
+`training/locomotion/export_policy.py` already writes as `policy_contract.json` and `deploy/contract.py` loads
+(branch `claude/k1-followups`), so minos describes what exists instead of inventing a second format. YAML and JSON
+are interchangeable: `tools/contract_to_yaml.py` converts, and the round trip is checked to change nothing.
+
+| Section | Holds |
+|---|---|
+| `joints` | Policy joints **in policy order, by name**: `default_position`, `kp`, `kd`, `effort_limit`, `velocity_limit`, `position_limit`, `armature` |
+| `held_joints` | Joints the policy does not drive, held at their default by PD |
+| `timing` | `policy_dt` (step time) and `physics_dt`; the PD ran at the physics rate |
+| `action` | `target = default_position + scale × clip(action)`, the trained latency |
+| `observation` | Terms in order (`base_angular_velocity` ×0.25, `projected_gravity`, the command, `joint_position − default`, `joint_velocity` ×0.05, `last_action`, `gait_clock`), `frame_size`, `history` (env.py's `obs_history`, oldest first, first frame fills the history at start), `size` |
+| `onnx` | File, sha256, input and output names and sizes, float32 |
+| `limits_in_training`, `sensors`, `source`, `export_check` | What training assumed, and where the policy came from |
+
+`spec/sim2real.py` checks the same things `deploy/contract.py` does (sizes add up, defaults inside limits, finite
+numbers, unique names, ONNX sha256 and graph shape) and adds:
+
+- `--spec robot.json`: every joint exists in the robot spec, is revolute, and stays inside the spec's `limits_deg`;
+- the policy step is a whole number of physics steps, and there is exactly one command term;
+- a warning (an error with `--strict`) for **rounded limits**, the K1 weakness. Both examples have 25: their limits
+  come from the MJCF's 6-digit ranges (`0.523599` for 30°). The fix belongs in the MJCF writer, not here.
+
+## The TypeScript types
+
+`npm run types` writes `types/robot-spec.d.ts`, `actuator.d.ts`, `corrections.d.ts` and `sim2real.d.ts` with
+[json-schema-to-typescript](https://github.com/bcherny/json-schema-to-typescript), and `types/index.d.ts`
+re-exports them (`RobotSpec`, `Joint`, `Part`, `ActuatorCatalog`, `Corrections`, `PolicyContract`, and the
+contract's own types under `sim2real.*`). The portal's hand-written types in `portal/src/data/robots.ts` have already
+drifted: its `Morphology` lacks `biped_arms`, which the schema has had since 2026-12-14.
+
+## How Daedalus uses minos
+
+See [docs/daedalus-consumption.md](docs/daedalus-consumption.md): a pinned copy now, nothing else in Daedalus changes.
+
+## Learned from
+
+- Pantheon's **harmonia** (ROBOTIS `robotis_interfaces`): one package that only defines the shared types, enums in
+  the type, request and status kept apart, and nothing enforcing parallel arrays (so minos checks sizes itself).
+- The **K1's `sim2real.yaml`**: joints by name, `step_dt`, gains, action scale and offset, observation terms with
+  scale and history, checked against the ONNX at load. minos fixes two K1 weaknesses: it warns on rounded values and
+  every joint must carry a `position_limit` field, and a `null` one is warned about.
+
+## Licence
+
+MIT, the same as Daedalus. See [LICENSE](LICENSE).

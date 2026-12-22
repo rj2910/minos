@@ -1,0 +1,294 @@
+# Daedalus sim-to-real policy contract (minos spec/sim2real.schema.json).
+# Copied from rj2910/Daedalus claude/k1-followups (8f6d412): deploy/tests/fixtures/humanoid_dynamic_smoke/policy_contract.json.
+# A smoke-test export (tiny run), single-frame observation.
+format: daedalus.policy_contract
+version: 1
+created: '2026-12-21T22:15:56+00:00'
+robot: humanoid_dynamic
+skill: null
+kind: joystick
+source:
+  run: smoke-base
+  params: policy_latest.params
+  daedalus_commit: 39aee08846c0062ecabeb862db234f30ea6c6854
+  robot_config: humanoid_dynamic.toml
+  mjcf: sim/humanoid_dynamic/humanoid_dynamic.xml
+  spec: spec/examples/humanoid_dynamic.robot.json
+onnx:
+  file: policy.onnx
+  sha256: 048b1515b87de5fb5c45434b1fa8c86277a34f5cee157caf240f891236407ea3
+  input: obs
+  output: action
+  input_size: 47
+  output_size: 12
+  dtype: float32
+  normaliser: folded into the graph
+timing:
+  policy_dt: 0.02
+  physics_dt: 0.005
+  pd: 'joint-space PD at the physics rate: tau = clip(kp (target - q) - kd qd, +-effort_limit)'
+joints:
+- name: hip_yaw_left
+  default_position: 0.0
+  kp: 500.0
+  kd: 8.0
+  effort_limit: 200.0
+  velocity_limit: 7.75
+  position_limit: [-0.523599, 0.523599]
+  armature: 0.04539
+- name: hip_roll_left
+  default_position: 0.0
+  kp: 600.0
+  kd: 10.0
+  effort_limit: 320.0
+  velocity_limit: 10.47
+  position_limit: [-0.436332, 0.785398]
+  armature: 0.516
+- name: hip_pitch_left
+  default_position: -0.25
+  kp: 800.0
+  kd: 12.0
+  effort_limit: 320.0
+  velocity_limit: 10.47
+  position_limit: [-1.91986, 0.523599]
+  armature: 0.516
+- name: knee_left
+  default_position: 0.5
+  kp: 800.0
+  kd: 12.0
+  effort_limit: 320.0
+  velocity_limit: 10.47
+  position_limit: [0.0, 1.91986]
+  armature: 0.516
+- name: ankle_pitch_left
+  default_position: -0.25
+  kp: 600.0
+  kd: 10.0
+  effort_limit: 136.0
+  velocity_limit: 12.2
+  position_limit: [-0.698132, 0.698132]
+  armature: 0.0435944
+- name: ankle_roll_left
+  default_position: 0.0
+  kp: 450.0
+  kd: 8.0
+  effort_limit: 148.0
+  velocity_limit: 12.7
+  position_limit: [-0.436332, 0.436332]
+  armature: 0.0425799
+- name: hip_yaw_right
+  default_position: 0.0
+  kp: 500.0
+  kd: 8.0
+  effort_limit: 200.0
+  velocity_limit: 7.75
+  position_limit: [-0.523599, 0.523599]
+  armature: 0.04539
+- name: hip_roll_right
+  default_position: 0.0
+  kp: 600.0
+  kd: 10.0
+  effort_limit: 320.0
+  velocity_limit: 10.47
+  position_limit: [-0.785398, 0.436332]
+  armature: 0.516
+- name: hip_pitch_right
+  default_position: -0.25
+  kp: 800.0
+  kd: 12.0
+  effort_limit: 320.0
+  velocity_limit: 10.47
+  position_limit: [-1.91986, 0.523599]
+  armature: 0.516
+- name: knee_right
+  default_position: 0.5
+  kp: 800.0
+  kd: 12.0
+  effort_limit: 320.0
+  velocity_limit: 10.47
+  position_limit: [0.0, 1.91986]
+  armature: 0.516
+- name: ankle_pitch_right
+  default_position: -0.25
+  kp: 600.0
+  kd: 10.0
+  effort_limit: 136.0
+  velocity_limit: 12.2
+  position_limit: [-0.698132, 0.698132]
+  armature: 0.0435944
+- name: ankle_roll_right
+  default_position: 0.0
+  kp: 450.0
+  kd: 8.0
+  effort_limit: 148.0
+  velocity_limit: 12.7
+  position_limit: [-0.436332, 0.436332]
+  armature: 0.0425799
+held_joints:
+- name: waist_yaw
+  default_position: 0.0
+  kp: 200.0
+  kd: 5.0
+  effort_limit: 60.0
+  velocity_limit: null
+  position_limit: [-1.5708, 1.5708]
+  armature: 0.00908343
+- name: shoulder_pitch_left
+  default_position: 0.0
+  kp: 60.0
+  kd: 1.5
+  effort_limit: 105.0
+  velocity_limit: null
+  position_limit: [-3.14159, 1.0472]
+  armature: 0.0223274
+- name: shoulder_roll_left
+  default_position: 0.1
+  kp: 60.0
+  kd: 1.5
+  effort_limit: 105.0
+  velocity_limit: null
+  position_limit: [0.0, 1.5708]
+  armature: 0.0223274
+- name: shoulder_yaw_left
+  default_position: 0.0
+  kp: 40.0
+  kd: 1.0
+  effort_limit: 34.0
+  velocity_limit: null
+  position_limit: [-1.5708, 1.5708]
+  armature: 0.00635105
+- name: elbow_left
+  default_position: -0.25
+  kp: 40.0
+  kd: 1.0
+  effort_limit: 60.0
+  velocity_limit: null
+  position_limit: [-2.0944, 0.0]
+  armature: 0.00908343
+- name: wrist_roll_left
+  default_position: 0.0
+  kp: 8.0
+  kd: 0.2
+  effort_limit: 4.9
+  velocity_limit: null
+  position_limit: [-2.61799, 2.61799]
+  armature: 0.0256676
+- name: shoulder_pitch_right
+  default_position: 0.0
+  kp: 60.0
+  kd: 1.5
+  effort_limit: 105.0
+  velocity_limit: null
+  position_limit: [-3.14159, 1.0472]
+  armature: 0.0223274
+- name: shoulder_roll_right
+  default_position: -0.1
+  kp: 60.0
+  kd: 1.5
+  effort_limit: 105.0
+  velocity_limit: null
+  position_limit: [-1.5708, 0.0]
+  armature: 0.0223274
+- name: shoulder_yaw_right
+  default_position: 0.0
+  kp: 40.0
+  kd: 1.0
+  effort_limit: 34.0
+  velocity_limit: null
+  position_limit: [-1.5708, 1.5708]
+  armature: 0.00635105
+- name: elbow_right
+  default_position: -0.25
+  kp: 40.0
+  kd: 1.0
+  effort_limit: 60.0
+  velocity_limit: null
+  position_limit: [-2.0944, 0.0]
+  armature: 0.00908343
+- name: wrist_roll_right
+  default_position: 0.0
+  kp: 8.0
+  kd: 0.2
+  effort_limit: 4.9
+  velocity_limit: null
+  position_limit: [-2.61799, 2.61799]
+  armature: 0.0256676
+- name: neck_yaw
+  default_position: 0.0
+  kp: 8.0
+  kd: 0.2
+  effort_limit: 4.9
+  velocity_limit: null
+  position_limit: [-1.39626, 1.39626]
+  armature: 0.0256676
+- name: neck_pitch
+  default_position: 0.0
+  kp: 8.0
+  kd: 0.2
+  effort_limit: 4.9
+  velocity_limit: null
+  position_limit: [-0.523599, 0.523599]
+  armature: 0.0256676
+action:
+  size: 12
+  clip: [-1.0, 1.0]
+  scale: 0.25
+  target: default_position + scale * clip(action)
+  latency_trained_steps: [0, 1]
+observation:
+  frame_size: 47
+  history: 1
+  size: 47
+  history_layout: frames concatenated oldest first, newest last; at start every slot holds the first frame
+  terms:
+  - name: base_angular_velocity
+    size: 3
+    scale: 0.25
+    frame: root body
+    unit: rad/s
+    source: IMU gyro
+  - name: projected_gravity
+    size: 3
+    scale: 1.0
+    frame: root body
+    meaning: unit gravity direction; [0, 0, -1] when upright
+    source: IMU orientation
+  - name: velocity_command
+    size: 3
+    scale: 1.0
+    meaning: '[vx (m/s), vy (m/s), wz (rad/s)] in the heading frame'
+    ranges:
+      vx: [-0.5, 1.0]
+      vy: [-0.4, 0.4]
+      wz: [-1.0, 1.0]
+  - name: joint_position
+    size: 12
+    scale: 1.0
+    offset: default_position
+    unit: rad
+    order: joints
+  - name: joint_velocity
+    size: 12
+    scale: 0.05
+    unit: rad/s
+    order: joints
+  - name: last_action
+    size: 12
+    scale: 1.0
+    meaning: the previous output of this policy, clipped
+  - name: gait_clock
+    size: 2
+    scale: 1.0
+    meaning: '[sin(2 pi phase), cos(2 pi phase)]'
+    phase_rate_hz: 1.5
+    phase_start: 0.0
+limits_in_training:
+  max_tilt_deg: 59.99999999999999
+  fall_height_m: 0.38
+  motor_limits: false
+  bus_voltage: 48.0
+  torque_margin: 0.0
+sensors: [imu_gyro, imu_orientation, joint_position, joint_velocity]
+export_check:
+  observations: 256
+  max_abs_diff_vs_brax: 8.940696716308594e-07

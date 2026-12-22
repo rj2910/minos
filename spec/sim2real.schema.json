@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/rj2910/minos/spec/sim2real.schema.json",
+  "title": "Daedalus sim-to-real policy contract",
+  "description": "Everything a runtime needs to feed a trained policy and use its output, shipped beside policy.onnx as sim2real.yaml (or policy_contract.json: the same document as JSON). Format daedalus.policy_contract, version 1, as written by training/locomotion/export_policy.py and read by deploy/contract.py on Daedalus branch claude/k1-followups. Units: rad, rad/s, N·m, s, m. Joints are matched to the robot by name, never by index. Store every number at full float64 precision.",
+  "type": "object",
+  "required": ["format", "version", "robot", "kind", "onnx", "timing", "joints", "action", "observation"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "daedalus.policy_contract"},
+    "version": {"const": 1, "description": "Contract version. A runtime refuses versions it does not know."},
+    "created": {"type": "string", "description": "ISO 8601 time of the export."},
+    "robot": {"type": "string", "pattern": "^[a-z][a-z0-9_-]*$", "description": "The robot spec id (spec/examples/<robot>.robot.json)."},
+    "skill": {"type": ["string", "null"], "description": "Skill name from the robot's training config, or null for the base task."},
+    "kind": {"enum": ["joystick", "jump", "drop"], "description": "The task the policy was trained on: joystick (velocity command), jump (jump command) or drop (a fall-landing task; reads fall_command when it sees its height)."},
+    "source": {
+      "type": "object",
+      "description": "Where the policy came from, so the export can be traced and redone.",
+      "additionalProperties": true,
+      "properties": {
+        "run": {"type": "string"},
+        "params": {"type": "string"},
+        "daedalus_commit": {"type": "string", "pattern": "^[0-9a-f]{7,40}$"},
+        "robot_config": {"type": "string"},
+        "mjcf": {"type": "string"},
+        "spec": {"type": "string"}
+      }
+    },
+    "onnx": {
+      "type": "object",
+      "required": ["file", "sha256", "input", "output", "input_size", "output_size", "dtype"],
+      "additionalProperties": false,
+      "properties": {
+        "file": {"type": "string", "description": "The ONNX file, relative to this contract."},
+        "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+        "input": {"type": "string", "description": "Name of the graph's single input."},
+        "output": {"type": "string", "description": "Name of the graph's single output."},
+        "input_size": {"type": "integer", "minimum": 1},
+        "output_size": {"type": "integer", "minimum": 1},
+        "dtype": {"const": "float32"},
+        "normaliser": {"type": "string", "description": "Where the observation normaliser lives, e.g. 'folded into the graph'."}
+      }
+    },
+    "timing": {
+      "type": "object",
+      "required": ["policy_dt", "physics_dt"],
+      "additionalProperties": false,
+      "properties": {
+        "policy_dt": {"type": "number", "exclusiveMinimum": 0, "description": "Seconds between policy steps (step_dt)."},
+        "physics_dt": {"type": "number", "exclusiveMinimum": 0, "description": "Seconds per physics step in training; the PD ran at this rate."},
+        "pd": {"type": "string", "description": "How the joint PD ran in training."}
+      }
+    },
+    "joints": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The joints the policy drives, in policy order: action i and the i-th entry of every per-joint observation term belong to joints[i].",
+      "items": {"$ref": "#/$defs/joint"}
+    },
+    "held_joints": {
+      "type": "array",
+      "description": "Joints the policy does not drive; the runtime holds them at default_position with this kp and kd.",
+      "items": {"$ref": "#/$defs/joint"}
+    },
+    "action": {
+      "type": "object",
+      "required": ["size", "scale"],
+      "additionalProperties": false,
+      "properties": {
+        "size": {"type": "integer", "minimum": 1},
+        "clip": {"$ref": "#/$defs/range"},
+        "scale": {"type": "number", "exclusiveMinimum": 0},
+        "target": {"type": "string", "description": "The mapping, e.g. 'default_position + scale * clip(action)'."},
+        "latency_trained_steps": {"$ref": "#/$defs/range", "description": "Action delay, in policy steps, randomised in training."}
+      }
+    },
+    "observation": {
+      "type": "object",
+      "required": ["frame_size", "history", "size", "terms"],
+      "additionalProperties": false,
+      "properties": {
+        "frame_size": {"type": "integer", "minimum": 1},
+        "history": {"type": "integer", "minimum": 1, "description": "Frames stacked into one input (obs_history in env.py)."},
+        "size": {"type": "integer", "minimum": 1, "description": "frame_size × history."},
+        "history_layout": {"type": "string"},
+        "terms": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/term"}}
+      }
+    },
+    "limits_in_training": {
+      "type": "object",
+      "description": "The fall and motor limits training used; the runtime should be at least as strict.",
+      "additionalProperties": true,
+      "properties": {
+        "max_tilt_deg": {"type": "number"},
+        "fall_height_m": {"type": "number"},
+        "motor_limits": {"type": "boolean"},
+        "bus_voltage": {"type": "number"},
+        "torque_margin": {"type": "number"}
+      }
+    },
+    "sensors": {
+      "type": "array",
+      "items": {"enum": ["imu_gyro", "imu_orientation", "joint_position", "joint_velocity", "foot_height_and_vertical_speed_estimate"]},
+      "uniqueItems": true
+    },
+    "export_check": {
+      "type": "object",
+      "description": "How the ONNX graph was checked against the training framework's own inference.",
+      "additionalProperties": true,
+      "properties": {
+        "observations": {"type": "integer"},
+        "max_abs_diff_vs_brax": {"type": "number"}
+      }
+    }
+  },
+  "$defs": {
+    "range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "joint": {
+      "type": "object",
+      "required": ["name", "default_position", "kp", "kd", "effort_limit", "position_limit"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "description": "Joint name exactly as in the robot spec, URDF and MJCF."},
+        "default_position": {"type": "number", "description": "rad. Action offset and joint_position observation offset."},
+        "kp": {"type": "number", "minimum": 0, "description": "N·m/rad"},
+        "kd": {"type": "number", "minimum": 0, "description": "N·m·s/rad"},
+        "effort_limit": {"type": "number", "exclusiveMinimum": 0, "description": "N·m, the torque clip used in training."},
+        "velocity_limit": {"type": ["number", "null"], "exclusiveMinimum": 0, "description": "rad/s, or null when training had none."},
+        "position_limit": {
+          "description": "[lower, upper] rad, or null when the joint has none. K1 ships null here; prefer real limits.",
+          "oneOf": [{"$ref": "#/$defs/range"}, {"type": "null"}]
+        },
+        "armature": {"type": "number", "minimum": 0, "description": "kg·m², reflected rotor inertia used in training."}
+      }
+    },
+    "term": {
+      "type": "object",
+      "required": ["name", "size", "scale"],
+      "additionalProperties": true,
+      "description": "One observation term. Each value enters as (raw - offset) × scale, terms in this order make one frame.",
+      "properties": {
+        "name": {"enum": ["base_angular_velocity", "projected_gravity", "velocity_command", "jump_command", "fall_command", "joint_position", "joint_velocity", "last_action", "gait_clock"]},
+        "size": {"type": "integer", "minimum": 1},
+        "scale": {"type": "number"},
+        "offset": {"description": "A number, or 'default_position' for per-joint terms.", "type": ["number", "string"]},
+        "unit": {"type": "string"},
+        "frame": {"type": "string"},
+        "order": {"const": "joints", "description": "Per-joint terms follow the order of joints."},
+        "source": {"type": "string"},
+        "meaning": {"type": "string"},
+        "clip": {"$ref": "#/$defs/range"},
+        "ranges": {
+          "type": "object",
+          "description": "Command ranges the policy was trained on; the runtime clips the operator's command to them.",
+          "additionalProperties": {"$ref": "#/$defs/range"}
+        },
+        "phase_rate_hz": {"type": "number", "exclusiveMinimum": 0},
+        "phase_start": {"type": "number"}
+      },
+      "allOf": [
+        {"if": {"properties": {"name": {"const": "velocity_command"}}}, "then": {"required": ["ranges"], "properties": {"size": {"const": 3}}}},
+        {"if": {"properties": {"name": {"enum": ["base_angular_velocity", "projected_gravity", "jump_command", "fall_command"]}}}, "then": {"properties": {"size": {"const": 3}}}},
+        {"if": {"properties": {"name": {"const": "gait_clock"}}}, "then": {"required": ["phase_rate_hz"], "properties": {"size": {"const": 2}}}},
+        {"if": {"properties": {"name": {"enum": ["joint_position", "joint_velocity"]}}}, "then": {"required": ["order"]}}
+      ]
+    }
+  }
+}
