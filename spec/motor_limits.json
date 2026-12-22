@@ -28,5 +28,5 @@
     "myactuator-x6-60": {"kt_nm_per_a_rms": 2.1, "peak_torque_nm": 60},
     "myactuator-x4-36-l": {"kt_nm_per_a_rms": 1.8, "peak_torque_nm": 34}
   },
-  "models_note": "Output-side torque constants (rms N·m/A) and peak torques, keyed by Daedalus actuators/catalog.json id. For information; the gains rule uses only the interface ranges."
+  "models_note": "Keyed by Daedalus actuators/catalog.json id. kt_nm_per_a_rms (output side) and peak_torque_nm are for information. A model may also carry ranges (same fields as the interface's, any subset): spec/sim2real.py then uses them, field by field, for joints whose actuator --spec names as that model. None are set: the documents read so far give one set for every motor."
 }

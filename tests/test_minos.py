@@ -101,6 +101,22 @@ def test_gains_rule_uses_the_catalog():
     assert sim2real.check(d, spec=spec, catalog=catalog)[0] == []
 
 
+def test_per_model_ranges_take_over(monkeypatch, tmp_path):
+    limits = json.loads((ROOT / "spec" / "motor_limits.json").read_text())
+    limits["models"]["myactuator-x10-200"]["ranges"] = {"kp": {"min": 0.0, "max": 100.0}}
+    f = tmp_path / "motor_limits.json"
+    f.write_text(json.dumps(limits))
+    monkeypatch.setattr(sim2real, "MOTOR_LIMITS", f)
+    d = _base()
+    spec = _mini_spec(d)
+    for sj in spec["joints"]:
+        sj["actuator"] = "myactuator-x10-200" if sj["name"] == "knee_left" else "myactuator-x8-120"
+    errs = sim2real.check(d, spec=spec)[0]
+    assert any("knee_left: kp 500 is outside the MIT range 0..100" in e for e in errs), errs
+    assert not any(e.startswith("knee_right") for e in errs)
+    assert _errors(d) == []  # without --spec the model is unknown: the interface ranges apply
+
+
 def test_motor_limits_cite_sources():
     m = json.loads((ROOT / "spec" / "motor_limits.json").read_text())["interfaces"]["myactuator_mit"]
     assert m["ranges"]["kp"]["max"] == 500 and m["ranges"]["kd"]["max"] == 5 and m["ranges"]["t_ff"]["max"] == 24

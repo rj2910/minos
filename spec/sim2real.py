@@ -18,7 +18,8 @@ With --spec: every contract joint exists in the robot spec, is revolute, and its
   spec's limits_deg.
 Gains rule (spec/motor_limits.json, minos 0.2.0): every joint driven in MyActuator MIT mode must have kp <= 500,
   kd <= 5, feedforward_limit <= 24 N·m (absent = 0), default_position and position_limit within +-12.5 rad and
-  velocity_limit within 45 rad/s. A joint's interface comes from its motor_interface field; else, with --spec and
+  velocity_limit within 45 rad/s; a model's own ranges in motor_limits.json (models.<catalog id>.ranges) take over
+  for that model's joints when --spec names them. A joint's interface comes from its motor_interface field; else, with --spec and
   --catalog, from its actuator's vendor; else it is assumed to be MIT (the strict default).
 With --onnx: the ONNX file beside the contract exists and matches its sha256; if onnxruntime is installed, the
   graph has one float32 input and one float32 output of the contract's names and sizes.
@@ -71,12 +72,27 @@ def looks_rounded(v: float) -> bool:
     return abs(d - whole) < 1e-3 and v != math.radians(whole) and abs(v - math.radians(whole)) > 1e-12
 
 
+def _actuator_id(joint: dict, spec: dict | None) -> str | None:
+    if spec is None:
+        return None
+    return next((j.get("actuator") for j in spec.get("joints", []) if j.get("name") == joint["name"]), None)
+
+
+def mit_ranges(joint: dict, spec: dict | None, limits: dict | None = None) -> dict:
+    """The MIT ranges for this joint: the interface's ranges, with any per-model ranges in motor_limits.json
+    (models.<catalog id>.ranges, field by field) taking over when --spec names the joint's actuator."""
+    limits = limits or json.loads(MOTOR_LIMITS.read_text())
+    ranges = dict(limits["interfaces"]["myactuator_mit"]["ranges"])
+    ranges.update(limits.get("models", {}).get(_actuator_id(joint, spec), {}).get("ranges", {}))
+    return ranges
+
+
 def motor_interface(joint: dict, spec: dict | None, catalog: dict | None) -> str:
     """myactuator_mit or other: the joint's own field, else its actuator's vendor, else myactuator_mit."""
     if "motor_interface" in joint:
         return joint["motor_interface"]
     if spec is not None and catalog is not None:
-        act = next((j.get("actuator") for j in spec.get("joints", []) if j.get("name") == joint["name"]), None)
+        act = _actuator_id(joint, spec)
         vendor = next((a.get("vendor") for a in catalog.get("actuators", []) if a.get("id") == act), None)
         if vendor is not None:
             mit = json.loads(MOTOR_LIMITS.read_text())["interfaces"]["myactuator_mit"]
@@ -86,11 +102,12 @@ def motor_interface(joint: dict, spec: dict | None, catalog: dict | None) -> str
 
 def check_motor_limits(data: dict, spec: dict | None = None, catalog: dict | None = None):
     """The gains rule. Returns (errors, warnings)."""
-    r = json.loads(MOTOR_LIMITS.read_text())["interfaces"]["myactuator_mit"]["ranges"]
+    limits = json.loads(MOTOR_LIMITS.read_text())
     errs, warns = [], []
     for j in data["joints"] + data.get("held_joints", []):
         if motor_interface(j, spec, catalog) != "myactuator_mit":
             continue
+        r = mit_ranges(j, spec, limits)
         n = j["name"]
         if not r["kp"]["min"] <= j["kp"] <= r["kp"]["max"]:
             errs.append(f"{n}: kp {j['kp']:g} is outside the MIT range {r['kp']['min']:g}..{r['kp']['max']:g}")
