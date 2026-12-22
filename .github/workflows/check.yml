@@ -40,9 +40,11 @@ jobs:
       - name: sim2real example contracts (expected to fail only the gains rule; the tests check that)
         run: "! uv run spec/sim2real.py examples/sim2real/*.sim2real.yaml"
       - name: Tests
-        run: uv run --python 3.12 --with pytest --with 'jsonschema>=4.21' --with 'pyyaml>=6' pytest -q
+        run: uv run --python 3.12 --with pytest --with 'jsonschema>=4.21' --with 'pyyaml>=6' --with onnx --with onnxruntime --with numpy pytest -q
         env:
           DAEDALUS: daedalus
+      - name: The package installs and minos.contract imports
+        run: uv run --isolated --no-project --python 3.12 --with . python -c "import minos, minos.contract as c; print(minos.__version__, c.FORMAT, sorted(c.VERSIONS))"
       - name: A pinned copy drops into Daedalus unchanged
         run: |
           cp spec/*.json spec/validate.py spec/sim2real.py daedalus/spec/

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (2026-12-22)
+
+- minos becomes the single owner of the policy contract loader: `minos/contract.py`, moved from Daedalus
+  `deploy/contract.py` (branch `claude/streamlined-deploy`, 343567a; the same file as PR #11's and theseus's copy)
+  with its behaviour unchanged. `from minos.contract import load, check, Contract, ContractError`.
+- minos is now an installable Python package (`pyproject.toml`, package `minos`, extra `[onnx]`), so theseus and
+  knossos can pin it by tag.
+- Tests for the loader (`tests/test_contract.py`): the seven broken-contract cases (history size, default outside
+  range, duplicate joint, sha256, unknown observation term, non-finite kp, version), name matching, ONNX shape and
+  name mismatch, a missing ONNX file. Each test writes a tiny ONNX graph; none is committed. Fixture: the
+  `humanoid_streamlined` smoke contract from the same Daedalus branch.
+
 ## 0.2.1 (2026-12-22)
 
 Data and documentation only; the enforced ranges are unchanged and no rule is stricter.

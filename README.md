@@ -22,6 +22,7 @@ uses. It holds no robot. The robots (`spec/examples/*.robot.json`) and the actua
 | `spec/validate.py` | Validates Daedalus's robot specs, catalog and corrections, plus cross-references (joint parents are real parts, actuator ids exist, mimic and AU targets exist) | — |
 | `spec/sim2real.schema.json` | **New.** The sim-to-real policy contract shipped beside `policy.onnx` | `format: daedalus.policy_contract`, `version: 1` |
 | `spec/sim2real.py` | **New.** Checks a contract against the schema, itself, a robot spec and its ONNX file | — |
+| `minos/contract.py` | **0.3.0.** The policy contract loader a runtime runs at load time: `load(folder)` checks `policy_contract.json` against `policy.onnx` and raises `ContractError` with every problem; `index_in(names)` matches joints by name. Moved from Daedalus `deploy/contract.py`, behaviour unchanged | contract `version: 1` |
 | `types/*.d.ts` | **New.** TypeScript types generated from the schemas, for the portal | — |
 | `spec/motor_limits.json` | **0.2.0.** MyActuator MIT-mode ranges (p_des, v_des, kp, kd, t_ff) with their sources | `version: 1` |
 | `examples/sim2real/` | Two real exports, converted to YAML. Both fail the gains rule (see below) | — |
@@ -86,6 +87,27 @@ numbers, unique names, ONNX sha256 and graph shape) and adds:
   model goes up to kp 2000, so its first exported contract will fail too, until it is retrained inside the limits;
 - a warning (an error with `--strict`) for **rounded limits**, the K1 weakness. Both examples have 25: their limits
   come from the MJCF's 6-digit ranges (`0.523599` for 30°). The fix belongs in the MJCF writer, not here.
+
+## The policy contract loader (`minos.contract`)
+
+minos is the only owner of the policy contract. Runtimes (theseus) and exporters (knossos) pin it by tag:
+
+```bash
+pip install "minos @ git+https://github.com/rj2910/minos@v0.3.0"            # add [onnx] for the graph check
+uv add "minos @ git+https://github.com/rj2910/minos@v0.3.0"
+```
+
+```python
+from minos.contract import load, ContractError
+c = load("export/")                 # policy_contract.json + policy.onnx; raises ContractError listing every problem
+idx = c.index_in(robot_joint_names) # policy order -> robot order, by name
+```
+
+`load` checks what a runtime needs before it starts: format and version, finite numbers, unique names, kp and kd
+≥ 0, effort > 0, default pose inside limits, observation sizes, action size, the ONNX sha256 and, with onnxruntime,
+one float32 input and output of the right names and sizes. It does not apply the gains rule: run
+`spec/sim2real.py` on an export (CI, the exporter) for the schema, the gains rule and the robot-spec cross-check.
+The tests build a tiny ONNX graph on the fly; no ONNX file is committed.
 
 ## The TypeScript types
 
