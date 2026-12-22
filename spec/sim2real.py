@@ -18,7 +18,9 @@ With --spec: every contract joint exists in the robot spec, is revolute, and its
   spec's limits_deg.
 Gains rule (spec/motor_limits.json, minos 0.2.0): every joint driven in MyActuator MIT mode must have kp <= 500,
   kd <= 5, feedforward_limit <= 24 N·m (absent = 0), default_position and position_limit within +-12.5 rad and
-  velocity_limit within 45 rad/s; a model's own ranges in motor_limits.json (models.<catalog id>.ranges) take over
+  velocity_limit within 45 rad/s. Linkage motors in the contract's `actuators` section (e.g. RSU ankle cranks, minos
+  0.4.0) are checked with the exporter's worst-case kp_max and kd_max instead, and the joints they drive skip the
+  joint-space kp, kd and feed-forward check (position and velocity stay in joint space); a model's own ranges in motor_limits.json (models.<catalog id>.ranges) take over
   for that model's joints when --spec names them. A joint's interface comes from its motor_interface field; else, with --spec and
   --catalog, from its actuator's vendor; else it is assumed to be MIT (the strict default).
 With --onnx: the ONNX file beside the contract exists and matches its sha256; if onnxruntime is installed, the
@@ -100,22 +102,40 @@ def motor_interface(joint: dict, spec: dict | None, catalog: dict | None) -> str
     return "myactuator_mit"
 
 
+def _gain_errors(who: str, kp: float, kd: float, ff: float, r: dict) -> list[str]:
+    errs = []
+    if not r["kp"]["min"] <= kp <= r["kp"]["max"]:
+        errs.append(f"{who}: kp {kp:g} is outside the MIT range {r['kp']['min']:g}..{r['kp']['max']:g}")
+    if not r["kd"]["min"] <= kd <= r["kd"]["max"]:
+        errs.append(f"{who}: kd {kd:g} is outside the MIT range {r['kd']['min']:g}..{r['kd']['max']:g}")
+    if ff > r["t_ff"]["max"]:
+        errs.append(f"{who}: feedforward_limit {ff:g} N·m is beyond the MIT t_ff range +-{r['t_ff']['max']:g}")
+    return errs
+
+
 def check_motor_limits(data: dict, spec: dict | None = None, catalog: dict | None = None):
-    """The gains rule. Returns (errors, warnings)."""
+    """The gains rule. Returns (errors, warnings).
+
+    Motors in the contract's `actuators` section (linkage motors, e.g. RSU ankle cranks) are checked with their own
+    worst-case kp_max and kd_max; the joints they drive skip the joint-space kp, kd and feed-forward check but keep
+    the position and velocity checks. Every other MIT joint is checked in joint space."""
     limits = json.loads(MOTOR_LIMITS.read_text())
     errs, warns = [], []
+    covered: set[str] = set()
+    for a in data.get("actuators", []):
+        covered.update(a["joints"])
+        if a["motor_interface"] != "myactuator_mit":
+            continue
+        r = dict(limits["interfaces"]["myactuator_mit"]["ranges"])
+        r.update(limits.get("models", {}).get(a.get("actuator"), {}).get("ranges", {}))
+        errs += _gain_errors(f"actuator {a['name']}", a["kp_max"], a["kd_max"], a.get("feedforward_limit", 0.0), r)
     for j in data["joints"] + data.get("held_joints", []):
         if motor_interface(j, spec, catalog) != "myactuator_mit":
             continue
         r = mit_ranges(j, spec, limits)
         n = j["name"]
-        if not r["kp"]["min"] <= j["kp"] <= r["kp"]["max"]:
-            errs.append(f"{n}: kp {j['kp']:g} is outside the MIT range {r['kp']['min']:g}..{r['kp']['max']:g}")
-        if not r["kd"]["min"] <= j["kd"] <= r["kd"]["max"]:
-            errs.append(f"{n}: kd {j['kd']:g} is outside the MIT range {r['kd']['min']:g}..{r['kd']['max']:g}")
-        ff = j.get("feedforward_limit", 0.0)
-        if ff > r["t_ff"]["max"]:
-            errs.append(f"{n}: feedforward_limit {ff:g} N·m is beyond the MIT t_ff range +-{r['t_ff']['max']:g}")
+        if n not in covered:
+            errs += _gain_errors(n, j["kp"], j["kd"], j.get("feedforward_limit", 0.0), r)
         p = r["p_des"]
         if not p["min"] <= j["default_position"] <= p["max"]:
             errs.append(f"{n}: default_position {j['default_position']:g} rad is outside p_des +-{p['max']:g}")
@@ -146,6 +166,13 @@ def check(data: dict, spec: dict | None = None, folder: Path | None = None, chec
     dup = sorted({n for n in names if names.count(n) > 1})
     if dup:
         errs.append(f"duplicate joint names: {dup}")
+    acts = [a["name"] for a in data.get("actuators", [])]
+    if len(acts) != len(set(acts)):
+        errs.append(f"duplicate actuator names: {sorted({a for a in acts if acts.count(a) > 1})}")
+    for a in data.get("actuators", []):
+        unknown = [n for n in a["joints"] if n not in names]
+        if unknown:
+            errs.append(f"actuator {a['name']}: drives {unknown}, which are not joints of this contract")
     for j in joints + held:
         lim = j["position_limit"]
         if lim is None:

@@ -62,6 +62,11 @@
       "description": "Joints the policy does not drive; the runtime holds them at default_position with this kp and kd.",
       "items": {"$ref": "#/$defs/joint"}
     },
+    "actuators": {
+      "type": "array",
+      "description": "Motors that drive joints through a linkage (minos 0.4.0), e.g. the two crank motors of a parallel (RSU) ankle. For each, the exporter writes the worst-case gains that motor sees over the joints' range (for an RSU: K_crank = J^-T K_joint J^-1, Daedalus engine/ankle/rsu.py). spec/sim2real.py checks these against the motor's MIT ranges, and skips the joint-space kp, kd and feed-forward check for the joints listed here; their position and velocity are still checked in joint space. Joints not listed here are checked in joint space as before. minos holds no kinematics: the numbers come from the exporter.",
+      "items": {"$ref": "#/$defs/actuator"}
+    },
     "action": {
       "type": "object",
       "required": ["size", "scale"],
@@ -115,6 +120,21 @@
   },
   "$defs": {
     "range": {"type": "array", "items": {"type": "number"}, "minItems": 2, "maxItems": 2},
+    "actuator": {
+      "type": "object",
+      "required": ["name", "motor_interface", "kp_max", "kd_max", "joints"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {"type": "string", "minLength": 1, "description": "The motor's name, e.g. ankle_crank_left_a."},
+        "actuator": {"type": "string", "description": "Daedalus actuators/catalog.json id; picks per-model ranges in spec/motor_limits.json if any are set."},
+        "motor_interface": {"enum": ["myactuator_mit", "other"]},
+        "joints": {"type": "array", "items": {"type": "string", "minLength": 1}, "minItems": 1, "uniqueItems": true, "description": "The contract joints this motor drives through the linkage."},
+        "kp_max": {"type": "number", "minimum": 0, "description": "Worst-case stiffness at the motor over the joints' range, as the motor's PD acts (N·m/rad at its output)."},
+        "kd_max": {"type": "number", "minimum": 0, "description": "Worst-case damping at the motor over the joints' range (N·m·s/rad at its output)."},
+        "feedforward_limit": {"type": "number", "minimum": 0, "description": "N·m, the largest feed-forward torque the runtime may send to this motor. Absent means 0."},
+        "method": {"type": "string", "description": "How kp_max and kd_max were computed, e.g. 'J^-T K J^-1, max over a 41 x 41 grid of the joint range (engine/ankle/rsu.py)'."}
+      }
+    },
     "joint": {
       "type": "object",
       "required": ["name", "default_position", "kp", "kd", "effort_limit", "position_limit"],

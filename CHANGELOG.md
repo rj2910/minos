@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.4.0 (2026-12-22)
+
+- Linkage motors in the gains rule: the contract gains an optional `actuators` section listing motors that drive
+  joints through a linkage (e.g. the two crank motors of an RSU ankle), each with its worst-case `kp_max` and
+  `kd_max` over the joints' range as the exporter computes it (`J^-T K J^-1`), an optional `feedforward_limit` and
+  catalog `actuator` id. `spec/sim2real.py` checks those against the MIT ranges (per-model ranges apply) and skips
+  the joint-space kp, kd and feed-forward check for the joints they cover; position and velocity stay checked in
+  joint space. Without the section the joint-space check applies, so it fails safe. No kinematics in minos.
+- The contract format stays `daedalus.policy_contract` version 1; `minos.contract.load` accepts the section and is
+  otherwise unchanged. `check_motor_limits()` keeps its name and signature, and its errors now include actuator ones.
+
 ## 0.3.0 (2026-12-22)
 
 - minos becomes the single owner of the policy contract loader: `minos/contract.py`, moved from Daedalus

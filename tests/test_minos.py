@@ -220,3 +220,79 @@ def test_daedalus_specs_validate():
                        capture_output=True, text=True)
     assert r.returncode == 0, r.stdout + r.stderr
     assert r.stdout.strip().endswith("OK")
+
+
+# ------------------------------------------------------------------ linkage motors (minos 0.4.0)
+
+def _rsu(kp=390.0, kd=4.83, **extra) -> list[dict]:
+    """Two crank motors driving the left ankle (numbers like Daedalus's worst case for humanoid_streamlined)."""
+    joints = ["ankle_pitch_left", "ankle_roll_left"]
+    return [dict(name=f"ankle_crank_left_{s}", actuator="myactuator-x8-120", motor_interface="myactuator_mit",
+                 joints=joints, kp_max=kp, kd_max=kd, method="J^-T K J^-1, max over the joint range", **extra)
+            for s in ("a", "b")]
+
+
+def _stiff_ankle() -> dict:
+    """_base() with the left ankle over the limit in joint space, as humanoid_streamlined's ankle gains are."""
+    d = _base()
+    for j in d["joints"]:
+        if j["name"] == "ankle_pitch_left":
+            j.update(kp=600.0, kd=7.5)
+        if j["name"] == "ankle_roll_left":
+            j.update(kd=5.5)
+    return d
+
+
+def test_linkage_section_passes_when_the_cranks_are_inside():
+    d = _stiff_ankle()
+    d["actuators"] = _rsu()
+    assert _errors(d) == []
+    assert sim2real.check_motor_limits(d)[0] == []
+
+
+def test_missing_linkage_section_keeps_the_joint_space_check():
+    errs = _errors(_stiff_ankle())
+    assert any("ankle_pitch_left: kp 600" in e for e in errs)
+    assert any("ankle_pitch_left: kd 7.5" in e for e in errs)
+    assert any("ankle_roll_left: kd 5.5" in e for e in errs)
+
+
+@pytest.mark.parametrize("kw, expect", [
+    (dict(kp=520.0), "actuator ankle_crank_left_a: kp 520"),
+    (dict(kd=5.2), "actuator ankle_crank_left_b: kd 5.2"),
+    (dict(feedforward_limit=30.0), "actuator ankle_crank_left_a: feedforward_limit 30"),
+])
+def test_over_limit_crank_fails(kw, expect):
+    d = _stiff_ankle()
+    d["actuators"] = _rsu(**kw)
+    errs = _errors(d)
+    assert any(expect in e for e in errs), errs
+    assert errs == sim2real.check_motor_limits(d)[0]  # every error here is a gains-rule error
+
+
+def test_linkage_only_covers_its_own_joints():
+    d = _stiff_ankle()
+    d["joints"][0]["kp"] = 700.0  # hip_yaw_left, not driven by the cranks
+    d["actuators"] = _rsu()
+    errs = _errors(d)
+    assert errs == [f"{d['joints'][0]['name']}: kp 700 is outside the MIT range 0..500"]
+
+
+def test_linkage_keeps_joint_space_position_and_velocity_checks():
+    d = _stiff_ankle()
+    next(j for j in d["joints"] if j["name"] == "ankle_pitch_left")["velocity_limit"] = 50.0
+    d["actuators"] = _rsu()
+    assert any("ankle_pitch_left: velocity_limit 50" in e for e in _errors(d))
+
+
+def test_linkage_shape_errors():
+    d = _stiff_ankle()
+    d["actuators"] = _rsu()
+    d["actuators"][1]["name"] = d["actuators"][0]["name"]
+    d["actuators"][0]["joints"] = ["ankle_pitch_left", "toe_left"]
+    errs = _errors(d)
+    assert any("duplicate actuator names" in e for e in errs)
+    assert any("toe_left" in e and "not joints of this contract" in e for e in errs)
+    bad = _stiff_ankle()
+    bad["actuators"] = [{"name": "crank", "motor_interface": "myactuator_mit", "joints": [], "kp_max": 1, "kd_max": 1}]
+    assert _errors(bad), "an actuator with no joints passed the schema"

@@ -82,6 +82,13 @@ numbers, unique names, ONNX sha256 and graph shape) and adds:
   by default (strict). kp and kd are checked as written at the joint; with an external reduction the motor sees less,
   so the rule errs on the strict side there. Only the t_ff field is capped by the protocol: large torques have to come
   from the in-motor PD.
+  **Linkage motors (0.4.0):** a joint driven through a linkage, such as a parallel (RSU) ankle worked by two crank
+  motors, has no motor of its own, so its joint gains are not what any motor sees. The contract's optional
+  `actuators` section lists those motors with the worst-case `kp_max` and `kd_max` each sees over the joints' range,
+  computed by the exporter (for an RSU, J⁻ᵀ K J⁻¹ from Daedalus `engine/ankle/rsu.py`; minos holds no kinematics).
+  The rule checks those numbers against the MIT ranges and skips the joint-space kp, kd and feed-forward check for
+  the joints they cover; position and velocity stay checked in joint space. Without the section, every joint is
+  checked in joint space, so a contract that leaves it out still fails safe.
   **Expected today:** both examples fail it (kp 800 / kd 12 on hip pitch and knee, kp 600 / kd 10 on hip roll and
   ankle pitch, kd 8 on hip yaw and ankle roll). The streamlined training config uses the same gains and its MuJoCo
   model goes up to kp 2000, so its first exported contract will fail too, until it is retrained inside the limits;
@@ -93,8 +100,8 @@ numbers, unique names, ONNX sha256 and graph shape) and adds:
 minos is the only owner of the policy contract. Runtimes (theseus) and exporters (knossos) pin it by tag:
 
 ```bash
-pip install "minos @ git+https://github.com/rj2910/minos@v0.3.0"            # add [onnx] for the graph check
-uv add "minos @ git+https://github.com/rj2910/minos@v0.3.0"
+pip install "minos @ git+https://github.com/rj2910/minos@v0.4.0"            # add [onnx] for the graph check
+uv add "minos @ git+https://github.com/rj2910/minos@v0.4.0"
 ```
 
 ```python

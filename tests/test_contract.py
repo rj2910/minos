@@ -135,3 +135,11 @@ def test_fixture_matches_the_minos_schema():
 
     errs, _ = sim2real.check(contract_dict())
     assert all(any(g in e for g in ("MIT range", "t_ff", "p_des", "v_des")) for e in errs), errs
+
+
+def test_loader_accepts_a_linkage_section(export):
+    d = json.loads((export / "policy_contract.json").read_text())
+    d["actuators"] = [{"name": "ankle_crank_left_a", "motor_interface": "myactuator_mit",
+                       "joints": ["ankle_pitch_left", "ankle_roll_left"], "kp_max": 390.0, "kd_max": 4.83}]
+    (export / "policy_contract.json").write_text(json.dumps(d))
+    assert load(export, check_onnx=False).n == 12
