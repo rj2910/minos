@@ -21,8 +21,19 @@ import sim2real  # noqa: E402
 EXAMPLES = sorted((ROOT / "examples" / "sim2real").glob("*.sim2real.yaml"))
 
 
-def _base() -> dict:
+GAIN_RULE = ("outside the MIT range", "beyond the MIT t_ff", "outside p_des", "past p_des", "beyond v_des")
+
+
+def _example() -> dict:
     return sim2real.load(ROOT / "examples" / "sim2real" / "humanoid_dynamic_smoke.sim2real.yaml")
+
+
+def _base() -> dict:
+    """The smoke example with its gains brought inside the MIT ranges (synthetic: a test fixture, not a real export)."""
+    d = _example()
+    for j in d["joints"] + d.get("held_joints", []):
+        j["kp"], j["kd"] = min(j["kp"], 500.0), min(j["kd"], 5.0)
+    return d
 
 
 def _errors(data: dict, **kw) -> list[str]:
@@ -36,8 +47,65 @@ def test_schemas_are_valid_json_schema():
 
 
 @pytest.mark.parametrize("path", EXAMPLES, ids=lambda p: p.name)
-def test_examples_pass(path):
-    assert _errors(sim2real.load(path)) == []
+def test_examples_fail_only_the_gains_rule(path):
+    """The two real exports were trained with kp up to 800 and kd up to 12, above MyActuator's MIT ranges (kp <= 500,
+    kd <= 5). Expected: the gains rule rejects them and nothing else does. Retraining inside the limits fixes it."""
+    errs = _errors(sim2real.load(path))
+    assert errs and all(any(g in e for g in GAIN_RULE) for e in errs), errs
+    assert any("kp 800" in e for e in errs) and any("kd 12" in e for e in errs)
+
+
+def test_base_fixture_passes():
+    assert _errors(_base()) == []
+
+
+@pytest.mark.parametrize("field, value, expect", [
+    ("kp", 500.0001, "kp 500"), ("kd", 5.5, "kd 5.5"), ("feedforward_limit", 24.5, "feedforward_limit 24.5"),
+    ("default_position", 13.0, "outside p_des"), ("position_limit", [-13.0, 1.0], "past p_des"),
+    ("velocity_limit", 46.0, "beyond v_des"),
+])
+def test_gains_rule_rejects(field, value, expect):
+    d = _base()
+    d["joints"][0][field] = value
+    if field == "default_position":
+        d["joints"][0]["position_limit"] = None
+    errs = _errors(d)
+    assert any(expect in e for e in errs), errs
+
+
+def test_gains_rule_edges_pass():
+    d = _base()
+    j = d["joints"][0]
+    j.update(kp=500.0, kd=5.0, feedforward_limit=24.0, velocity_limit=45.0)
+    assert _errors(d) == []
+
+
+def test_gains_rule_skips_non_mit_joints():
+    d = _example()
+    for j in d["joints"] + d.get("held_joints", []):
+        j["motor_interface"] = "other"
+    assert _errors(d) == []
+
+
+def test_gains_rule_uses_the_catalog():
+    d = _example()
+    spec = _mini_spec(d)
+    for sj in spec["joints"]:
+        sj["actuator"] = "servo" if sj["name"].startswith(("wrist", "neck")) else "rmd"
+    catalog = {"actuators": [{"id": "rmd", "vendor": "MyActuator"}, {"id": "servo", "vendor": "Feetech"}]}
+    errs, warns = sim2real.check(d, spec=spec, catalog=catalog)
+    assert any("knee_left: kp 800" in e for e in errs)
+    assert not any(w.startswith(("wrist", "neck")) and "velocity_limit" in w for w in warns)
+    for sj in spec["joints"]:
+        sj["actuator"] = "servo"
+    assert sim2real.check(d, spec=spec, catalog=catalog)[0] == []
+
+
+def test_motor_limits_cite_sources():
+    m = json.loads((ROOT / "spec" / "motor_limits.json").read_text())["interfaces"]["myactuator_mit"]
+    assert m["ranges"]["kp"]["max"] == 500 and m["ranges"]["kd"]["max"] == 5 and m["ranges"]["t_ff"]["max"] == 24
+    assert m["ranges"]["p_des"]["max"] == 12.5 and m["ranges"]["v_des"]["max"] == 45
+    assert len(m["sources"]) == 3 and "V4.4" in m["not_yet_read"]
 
 
 def test_there_are_examples():
@@ -47,6 +115,7 @@ def test_there_are_examples():
 def test_yaml_keeps_full_precision(tmp_path):
     data = _base()
     data["joints"][0]["position_limit"] = [-0.5235987755982988, 0.5235987755982988]
+    data["joints"][0]["velocity_limit"] = 7.75
     src = tmp_path / "c.json"
     src.write_text(json.dumps(data))
     dst = tmp_path / "sim2real.yaml"

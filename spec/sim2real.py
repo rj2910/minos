@@ -7,6 +7,7 @@
     uv run spec/sim2real.py examples/sim2real/*.yaml
     uv run spec/sim2real.py export/sim2real.yaml --spec ../Daedalus/spec/examples/humanoid_dynamic.robot.json
     uv run --with onnxruntime spec/sim2real.py export/sim2real.yaml --onnx   # also open policy.onnx beside it
+    uv run spec/sim2real.py c.yaml --spec robot.json --catalog ../Daedalus/actuators/catalog.json   # motors by joint
 
 Checks, after the schema (spec/sim2real.schema.json):
   every number finite; joint names unique across joints and held_joints; default pose inside position limits;
@@ -15,10 +16,14 @@ Checks, after the schema (spec/sim2real.schema.json):
   physics steps.
 With --spec: every contract joint exists in the robot spec, is revolute, and its position limit lies inside the
   spec's limits_deg.
+Gains rule (spec/motor_limits.json, minos 0.2.0): every joint driven in MyActuator MIT mode must have kp <= 500,
+  kd <= 5, feedforward_limit <= 24 N·m (absent = 0), default_position and position_limit within +-12.5 rad and
+  velocity_limit within 45 rad/s. A joint's interface comes from its motor_interface field; else, with --spec and
+  --catalog, from its actuator's vendor; else it is assumed to be MIT (the strict default).
 With --onnx: the ONNX file beside the contract exists and matches its sha256; if onnxruntime is installed, the
   graph has one float32 input and one float32 output of the contract's names and sizes.
 Warnings (errors with --strict): position limits that look rounded (a whole-degree angle written with only a few
-  digits, the K1 weakness), and joints with no position limit.
+  digits, the K1 weakness), joints with no position limit, and MIT joints with no velocity limit.
 
 Mirrors deploy/contract.py on Daedalus branch claude/k1-followups, so a contract that passes here loads there.
 """
@@ -36,6 +41,7 @@ from jsonschema import Draft202012Validator
 
 HERE = Path(__file__).resolve().parent
 SCHEMA = HERE / "sim2real.schema.json"
+MOTOR_LIMITS = HERE / "motor_limits.json"
 PER_JOINT_TERMS = ("joint_position", "joint_velocity", "last_action")
 
 
@@ -65,7 +71,50 @@ def looks_rounded(v: float) -> bool:
     return abs(d - whole) < 1e-3 and v != math.radians(whole) and abs(v - math.radians(whole)) > 1e-12
 
 
-def check(data: dict, spec: dict | None = None, folder: Path | None = None, check_onnx: bool = False):
+def motor_interface(joint: dict, spec: dict | None, catalog: dict | None) -> str:
+    """myactuator_mit or other: the joint's own field, else its actuator's vendor, else myactuator_mit."""
+    if "motor_interface" in joint:
+        return joint["motor_interface"]
+    if spec is not None and catalog is not None:
+        act = next((j.get("actuator") for j in spec.get("joints", []) if j.get("name") == joint["name"]), None)
+        vendor = next((a.get("vendor") for a in catalog.get("actuators", []) if a.get("id") == act), None)
+        if vendor is not None:
+            mit = json.loads(MOTOR_LIMITS.read_text())["interfaces"]["myactuator_mit"]
+            return "myactuator_mit" if vendor == mit["applies_to_vendor"] else "other"
+    return "myactuator_mit"
+
+
+def check_motor_limits(data: dict, spec: dict | None = None, catalog: dict | None = None):
+    """The gains rule. Returns (errors, warnings)."""
+    r = json.loads(MOTOR_LIMITS.read_text())["interfaces"]["myactuator_mit"]["ranges"]
+    errs, warns = [], []
+    for j in data["joints"] + data.get("held_joints", []):
+        if motor_interface(j, spec, catalog) != "myactuator_mit":
+            continue
+        n = j["name"]
+        if not r["kp"]["min"] <= j["kp"] <= r["kp"]["max"]:
+            errs.append(f"{n}: kp {j['kp']:g} is outside the MIT range {r['kp']['min']:g}..{r['kp']['max']:g}")
+        if not r["kd"]["min"] <= j["kd"] <= r["kd"]["max"]:
+            errs.append(f"{n}: kd {j['kd']:g} is outside the MIT range {r['kd']['min']:g}..{r['kd']['max']:g}")
+        ff = j.get("feedforward_limit", 0.0)
+        if ff > r["t_ff"]["max"]:
+            errs.append(f"{n}: feedforward_limit {ff:g} N·m is beyond the MIT t_ff range +-{r['t_ff']['max']:g}")
+        p = r["p_des"]
+        if not p["min"] <= j["default_position"] <= p["max"]:
+            errs.append(f"{n}: default_position {j['default_position']:g} rad is outside p_des +-{p['max']:g}")
+        lim = j.get("position_limit")
+        if lim and (lim[0] < p["min"] or lim[1] > p["max"]):
+            errs.append(f"{n}: position_limit {lim} rad goes past p_des +-{p['max']:g}")
+        v = j.get("velocity_limit")
+        if v is None:
+            warns.append(f"{n}: no velocity_limit to check against v_des +-{r['v_des']['max']:g}")
+        elif v > r["v_des"]["max"]:
+            errs.append(f"{n}: velocity_limit {v:g} rad/s is beyond v_des +-{r['v_des']['max']:g}")
+    return errs, warns
+
+
+def check(data: dict, spec: dict | None = None, folder: Path | None = None, check_onnx: bool = False,
+          catalog: dict | None = None):
     """Returns (errors, warnings), each a list of strings."""
     v = Draft202012Validator(json.loads(SCHEMA.read_text()))
     errs = [f"{'/'.join(str(x) for x in e.absolute_path) or '(root)'}: {e.message}"
@@ -125,6 +174,9 @@ def check(data: dict, spec: dict | None = None, folder: Path | None = None, chec
         if abs(ratio - round(ratio)) > 1e-6:
             errs.append(f"policy_dt {t['policy_dt']} is not a whole number of physics steps ({ratio:g})")
 
+    e, w = check_motor_limits(data, spec, catalog)
+    errs += e
+    warns += w
     if spec is not None:
         errs += _check_against_spec(data, spec)
     if check_onnx and folder is not None:
@@ -180,13 +232,15 @@ def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("contracts", nargs="+", type=Path)
     ap.add_argument("--spec", type=Path, help="a robot spec (.robot.json) to check the joints against")
+    ap.add_argument("--catalog", type=Path, help="Daedalus actuators/catalog.json, with --spec: which joints are MIT")
     ap.add_argument("--onnx", action="store_true", help="also check the ONNX file beside each contract")
     ap.add_argument("--strict", action="store_true", help="treat warnings as errors")
     a = ap.parse_args(argv)
     spec = json.loads(a.spec.read_text()) if a.spec else None
+    catalog = json.loads(a.catalog.read_text()) if a.catalog else None
     bad = 0
     for p in a.contracts:
-        errs, warns = check(load(p), spec, p.parent, a.onnx)
+        errs, warns = check(load(p), spec, p.parent, a.onnx, catalog)
         if a.strict:
             errs, warns = errs + warns, []
         for w in warns:

@@ -23,7 +23,8 @@ uses. It holds no robot. The robots (`spec/examples/*.robot.json`) and the actua
 | `spec/sim2real.schema.json` | **New.** The sim-to-real policy contract shipped beside `policy.onnx` | `format: daedalus.policy_contract`, `version: 1` |
 | `spec/sim2real.py` | **New.** Checks a contract against the schema, itself, a robot spec and its ONNX file | — |
 | `types/*.d.ts` | **New.** TypeScript types generated from the schemas, for the portal | — |
-| `examples/sim2real/` | Two real exports, converted to YAML | — |
+| `spec/motor_limits.json` | **0.2.0.** MyActuator MIT-mode ranges (p_des, v_des, kp, kd, t_ff) with their sources | `version: 1` |
+| `examples/sim2real/` | Two real exports, converted to YAML. Both fail the gains rule (see below) | — |
 
 The four Daedalus files keep their history: `git log -- spec/` shows the six commits that made them, from
 "Add Wave 0 contracts" (2026-12-13) to the parallel-ankle prototype (2026-12-16).
@@ -35,7 +36,8 @@ The package version (`VERSION`, `package.json`) is minos's own, `0.1.0`. The for
 
 ```bash
 uv run spec/validate.py --root ../Daedalus                  # Daedalus's specs, catalog, corrections
-uv run spec/sim2real.py examples/sim2real/*.sim2real.yaml   # contract examples
+uv run spec/sim2real.py export/sim2real.yaml --spec ../Daedalus/spec/examples/<robot>.robot.json \
+    --catalog ../Daedalus/actuators/catalog.json             # one contract, motors found by joint
 DAEDALUS=../Daedalus uv run --python 3.12 --with pytest --with jsonschema --with pyyaml pytest -q
 npm ci && npm run types:check                               # types/ up to date, and it compiles
 ```
@@ -66,6 +68,18 @@ numbers, unique names, ONNX sha256 and graph shape) and adds:
 
 - `--spec robot.json`: every joint exists in the robot spec, is revolute, and stays inside the spec's `limits_deg`;
 - the policy step is a whole number of physics steps, and there is exactly one command term;
+- **the gains rule (0.2.0)**: every joint driven in MyActuator MIT mode must have kp ≤ 500, kd ≤ 5, a feed-forward
+  limit ≤ 24 N·m (`feedforward_limit`, absent means 0), `default_position` and `position_limit` within ±12.5 rad and
+  `velocity_limit` ≤ 45 rad/s. The ranges are in `spec/motor_limits.json`, read from MyActuator's Servo Motor Control
+  Protocol V4.3 §5.1 p.88 and V3.9 §5.1 p.86 and the X-series Instruction Manual V1.1 Table 3-3; one set for every
+  motor. **Protocol V4.4 and the per-model parameter files have not been read yet and could change them.** A joint
+  counts as MIT if its `motor_interface` says so, else if its actuator in `--spec` + `--catalog` is a MyActuator, else
+  by default (strict). kp and kd are checked as written at the joint; with an external reduction the motor sees less,
+  so the rule errs on the strict side there. Only the t_ff field is capped by the protocol: large torques have to come
+  from the in-motor PD.
+  **Expected today:** both examples fail it (kp 800 / kd 12 on hip pitch and knee, kp 600 / kd 10 on hip roll and
+  ankle pitch, kd 8 on hip yaw and ankle roll). The streamlined training config uses the same gains and its MuJoCo
+  model goes up to kp 2000, so its first exported contract will fail too, until it is retrained inside the limits;
 - a warning (an error with `--strict`) for **rounded limits**, the K1 weakness. Both examples have 25: their limits
   come from the MJCF's 6-digit ranges (`0.523599` for 30°). The fix belongs in the MJCF writer, not here.
 

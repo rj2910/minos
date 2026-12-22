@@ -1,0 +1,32 @@
+{
+  "format": "minos.motor_limits",
+  "version": 1,
+  "interfaces": {
+    "myactuator_mit": {
+      "description": "MyActuator motion-control (MIT) mode: the motor runs IqRef = [kp (p_des - p) + kd (v_des - v) + t_ff] * Kt inside the motor. Only the t_ff field is capped (+-24 N·m); the PD term and the total are limited by the motor's current limit, which the documents do not state, so large torques must come from the in-motor PD, not from feed-forward. Both protocol versions print one set of ranges for every motor; there are no per-model ranges.",
+      "applies_to_vendor": "MyActuator",
+      "ranges": {
+        "p_des": {"min": -12.5, "max": 12.5, "unit": "rad"},
+        "v_des": {"min": -45.0, "max": 45.0, "unit": "rad/s"},
+        "kp": {"min": 0.0, "max": 500.0, "unit": "N·m/rad (as it acts)"},
+        "kd": {"min": 0.0, "max": 5.0, "unit": "N·m·s/rad (as it acts)"},
+        "t_ff": {"min": -24.0, "max": 24.0, "unit": "N·m", "note": "fixed 12-bit encoding"}
+      },
+      "sources": [
+        "MyActuator Servo Motor Control Protocol V4.3 (2025.05), section 5.1, p.88",
+        "MyActuator Servo Motor Control Protocol V3.9, section 5.1, p.86",
+        "MyActuator X-series Instruction Manual V1.1, Table 3-3, pp.14-15"
+      ],
+      "not_yet_read": "Protocol V4.4 and the per-model parameter files have not been read yet and could change these figures.",
+      "read_by": "kokalos split session, 2026-12-22"
+    }
+  },
+  "models": {
+    "myactuator-x10-200": {"kt_nm_per_a_rms": 5.1, "peak_torque_nm": 200},
+    "myactuator-rh-25": {"kt_nm_per_a_rms": 10.1, "peak_torque_nm": 142},
+    "myactuator-x8-120": {"kt_nm_per_a_rms": 2.4, "peak_torque_nm": 120},
+    "myactuator-x6-60": {"kt_nm_per_a_rms": 2.1, "peak_torque_nm": 60},
+    "myactuator-x4-36-l": {"kt_nm_per_a_rms": 1.8, "peak_torque_nm": 34}
+  },
+  "models_note": "Output-side torque constants (rms N·m/A) and peak torques, keyed by Daedalus actuators/catalog.json id. For information; the gains rule uses only the interface ranges."
+}

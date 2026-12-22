@@ -37,15 +37,15 @@ jobs:
       - uses: astral-sh/setup-uv@v6
       - name: Daedalus specs, catalog and corrections against minos's schemas
         run: uv run spec/validate.py --root daedalus
-      - name: sim2real example contracts
-        run: uv run spec/sim2real.py examples/sim2real/*.sim2real.yaml
+      - name: sim2real example contracts (expected to fail only the gains rule; the tests check that)
+        run: "! uv run spec/sim2real.py examples/sim2real/*.sim2real.yaml"
       - name: Tests
         run: uv run --python 3.12 --with pytest --with 'jsonschema>=4.21' --with 'pyyaml>=6' pytest -q
         env:
           DAEDALUS: daedalus
       - name: A pinned copy drops into Daedalus unchanged
         run: |
-          cp spec/*.schema.json spec/validate.py spec/sim2real.py daedalus/spec/
+          cp spec/*.json spec/validate.py spec/sim2real.py daedalus/spec/
           cd daedalus && uv run spec/validate.py
 
   types:
